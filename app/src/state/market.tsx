@@ -33,8 +33,8 @@ function withQuote(base: AssetState, quote: PriceSnapshot | undefined, now: numb
 
 const Ctx = createContext<MarketCtx | null>(null);
 
-export async function loadCandles(asset: Asset, g: number, n: number): Promise<Candle[]> {
-  const res = await fetch(`/api/candles?asset=${asset}&g=${g}&n=${n}`);
+export async function loadCandles(asset: Asset, g: number, n: number, signal?: AbortSignal): Promise<Candle[]> {
+  const res = await fetch(`/api/candles?asset=${asset}&g=${g}&n=${n}`, { signal });
   if (!res.ok) throw new Error(`candles ${res.status}`);
   return ((await res.json()) as { candles: Candle[] }).candles;
 }
@@ -63,7 +63,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const coin = useCallback((asset: Asset) => coins.find((c) => c.symbol === asset), [coins]);
 
-  // CoinGecko snapshots every 30s; each quote's own publishTime decides freshness
+  // Market snapshots every 30s; the upstream timestamp determines freshness
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -72,7 +72,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
         const res = await fetch("/api/prices", { cache: "no-store", signal: controller.signal });
         if (res.ok) {
           const body = (await res.json()) as PricesResponse;
-          if (!controller.signal.aborted) setQuotes(body.prices);
+          if (!controller.signal.aborted) setQuotes((previous) => ({ ...previous, ...body.prices }));
         }
       } catch {
         // Keep the last quote; its timestamp controls freshness.

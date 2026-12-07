@@ -21,7 +21,7 @@ export function createCoinGeckoPrices({ request = fetch, now = Date.now, apiKey 
       if (typeof row.last_updated_at !== "number" || !Number.isSafeInteger(row.last_updated_at)) continue;
       const publishTime = row.last_updated_at * 1000;
       if (!Number.isSafeInteger(publishTime) || publishTime <= 0 || publishTime > now() + 5_000) continue;
-      if (publishTime >= (next[symbol]?.publishTime ?? 0)) next[symbol] = { price: row.usd, publishTime };
+      if (publishTime >= (next[symbol]?.publishTime ?? 0)) next[symbol] = { source: "coingecko", price: row.usd, publishTime };
     }
     prices = next;
   }

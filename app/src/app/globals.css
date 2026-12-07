@@ -210,7 +210,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; heigh
 .sol-live-header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
 .sol-live-header > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .sol-live-plot { flex: 1; min-height: 0; min-width: 0; position: relative; }
-.sol-live-status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 12px; text-align: center; color: var(--muted); }
+.sol-live-status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 12px; text-align: center; color: var(--muted); pointer-events: none; }
+.candle-source { position: absolute; left: 12px; bottom: 30px; font-size: 12px; pointer-events: none; }
 .chart-legend { position: absolute; left: 16px; top: 12px; z-index: 3; display: flex; gap: 16px; font-size: 13px; color: var(--muted); pointer-events: none; font-family: var(--font-num); }
 .chart-legend i { display: inline-block; width: 16px; border-top: 2px dashed; vertical-align: middle; margin-right: 6px; }
 .order { position: sticky; top: 106px; max-height: calc(100vh - 114px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }

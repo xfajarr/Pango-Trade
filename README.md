@@ -31,7 +31,7 @@ pnpm install
 pnpm --filter app dev
 ```
 
-Open http://localhost:3000 and connect a devnet wallet (Phantom, Solflare or Backpack). Set `COINGECKO_PRO_API_KEY` in gitignored `app/.env.local` and restart the dev server for live market prices (see `app/.env.example`); check `curl -fsS http://localhost:3000/api/prices`.
+Open http://localhost:3000 and connect a devnet wallet (Phantom, Solflare or Backpack). Market prices work without keys (Hyperliquid midpoint fallback); to prefer CoinGecko Analyst instead, set `COINGECKO_PRO_API_KEY` in gitignored `app/.env.local` and restart (see `app/.env.example`); check `curl -fsS http://localhost:3000/api/prices`.
 
 ## Run the API
 
@@ -94,10 +94,10 @@ When the frontend or worker is ready to consume the SDK, add `"@pango/sdk": "wor
 
 ## Data sources
 
-- `/api/prices`: BTC/ETH/SOL snapshots from CoinGecko Analyst (`/simple/price`, batched once per 30s per server process, keyed by the upstream `last_updated_at`; a quote is fresh for 90s). Without `COINGECKO_PRO_API_KEY` the route returns 503 and the UI shows prices as unavailable. ETH is display-only; SOL/BTC drive the perp assets.
-- `/api/candles`: OHLC history from Coinbase.
+- `/api/prices`: BTC/ETH/SOL snapshots. CoinGecko Analyst (`COINGECKO_PRO_API_KEY`) is preferred when configured; otherwise (or when an Analyst quote is missing/stale) each symbol falls back to a real Hyperliquid L2 best-bid/ask midpoint, and every quote carries its own `source` and `publishTime`. A quote is fresh for 90s; if both upstreams fail the route keeps last-known values (stale, still timestamped) or returns 503. These simulated marks drive paper positions — on-chain settlement design is unchanged.
+- `/api/candles`: OHLC history from the Hyperliquid perp feed (`candleSnapshot`, refreshed roughly every 15s in the chart; `6h` bars are built from three 2h bars server-side). It is a snapshot feed, not a websocket or tick stream.
 - `/api/coins`: 24h stats and token logos from the CoinGecko demo tier (cached 60s), independent of the price feed.
-- SOL "Live" chart on `/perps` (experimental): public Hyperliquid BBO midpoint over the browser's own websocket session — no key, not part of the CoinGecko paper quote or the Coinbase history feed.
+- SOL "Live" chart on `/perps` (experimental): public Hyperliquid BBO midpoint over the browser's own websocket session — no key, independent of the paper quote snapshot and the candle history feed.
 - `/api/events`, `/api/leaderboard`, `/api/activity`: every open, close, settle and bet from connected wallets is appended to `app/.data/events.jsonl`; the leaderboard, live trades and open interest are computed from it. No seeded or example rows. This file store is the stand-in for the Helius indexer that will read the Anchor program.
 
 ## What is still paper

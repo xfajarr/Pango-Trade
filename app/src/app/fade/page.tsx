@@ -107,7 +107,7 @@ function PositionDetail({ p, line }: { p: BookPosition; line: number }) {
       </div>
       </div>
       <div className="chart-box fade-chart">
-        <PriceChart asset={p.asset} granularity={gran} price={a.price} levels={levels} marks={marks} fit />
+        <PriceChart asset={p.asset} granularity={gran} levels={levels} marks={marks} fit />
       </div>
       {full && createPortal(
         <div className="modal" onClick={(e) => e.target === e.currentTarget && setFull(false)}>
@@ -128,7 +128,7 @@ function PositionDetail({ p, line }: { p: BookPosition; line: number }) {
               </div>
             </div>
             <div className="chart-box chart-full">
-              <PriceChart asset={p.asset} granularity={gran} price={a.price} levels={levels} marks={marks} fit />
+              <PriceChart asset={p.asset} granularity={gran} levels={levels} marks={marks} fit />
               {legend}
             </div>
           </div>

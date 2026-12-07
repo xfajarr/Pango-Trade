@@ -16,6 +16,7 @@ import { useMarket } from "@/state/market";
 import { MIN_COLLATERAL, usePango } from "@/state/pango";
 import { quote, perpLiq, volMarkup, OPEN_FEE, type Asset, type Side } from "@/lib/pricing";
 import { num, pct, px, signedUsd, usd, utcTime } from "@/lib/format";
+import { MARKET_SOURCE_LABELS } from "@/lib/marketPrices";
 import { Slide } from "@/components/Slide";
 import { Skel } from "@/components/Skel";
 
@@ -39,13 +40,13 @@ function settleAt(now: number, days: number) {
 }
 
 export default function PerpsPage() {
-  const { assets, now, coin } = useMarket();
+  const { assets, quotes, now, coin } = useMarket();
   const { balance, positions, openPosition, owner } = usePango();
   const { setVisible } = useWalletModal();
   const toast = useToast();
 
   const [asset, setAsset] = useState<Asset>("SOL");
-  const [timeframe, setTimeframe] = useState<number | "live">(900);
+  const [timeframe, setTimeframe] = useState<number | "live">("live");
   const [side, setSide] = useState<Side>("long");
   const [lev, setLev] = useState(5);
   const [days, setDays] = useState(1);
@@ -70,6 +71,7 @@ export default function PerpsPage() {
   const maxAmt = Math.floor(balance * 100) / 100;
 
   const m = assets[asset];
+  const quoteSource = quotes[asset]?.source;
   const c = coin(asset);
   const q = quote(side, m.price || 1, lev, days, collateral, m.vol);
   const liq = perpLiq(side, q.S, lev);
@@ -127,7 +129,7 @@ export default function PerpsPage() {
                 <div className="stat hide-s"><span>24h low</span><span>{c ? px(asset, c.low24h) : <Skel />}</span></div>
                 <div className="stat hide-s"><span>24h vol</span><span>{c ? compact(c.volume24h) : <Skel />}</span></div>
                 <div className="stat hide-s"><span title="Realized volatility, 7 days">Vol 7d</span><span>{(m.vol * 100).toFixed(0)}%</span></div>
-                <div className="stat hide-s"><span>Price feed</span><span>{m.ready ? "CoinGecko" : m.price > 0 ? "Delayed" : "Unavailable"}</span></div>
+                <div className="stat hide-s"><span>Paper price feed</span><span>{m.ready && quoteSource ? MARKET_SOURCE_LABELS[quoteSource] : m.price > 0 ? "Delayed" : "Connecting"}</span></div>
               </div>
               <Slide className="seg">
                 {asset === "SOL" && (
@@ -147,7 +149,7 @@ export default function PerpsPage() {
                 <SolLiveChart />
               ) : (
                 <>
-                  <PriceChart asset={asset} granularity={timeframe} price={m.ready ? m.price : 0} levels={levels} />
+                  <PriceChart asset={asset} granularity={timeframe} levels={levels} />
                   {show && (
                     <div className="chart-legend">
                       <span title="Where a normal perp at this leverage gets liquidated. Pango ignores it."><i style={{ color: "var(--warn)" }} />Perp liq {px(asset, liq)} ({pct(liq / q.S - 1, 1)})</span>

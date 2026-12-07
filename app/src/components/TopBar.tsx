@@ -8,7 +8,7 @@ import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { useMarket } from "@/state/market";
 import { usePango } from "@/state/pango";
 import { num, pct, shortAddr } from "@/lib/format";
-import { MARKET_COIN_IDS, MARKET_SYMBOLS, isFreshMarketPrice } from "@/lib/marketPrices";
+import { MARKET_COIN_IDS, MARKET_SOURCE_LABELS, MARKET_SYMBOLS, isFreshMarketPrice } from "@/lib/marketPrices";
 import { useWalletSession } from "@/lib/useWalletSession";
 import { useToast } from "./Toasts";
 import { TokenLogo } from "./TokenLogo";
@@ -46,16 +46,33 @@ function Marquee() {
     const id = MARKET_COIN_IDS[symbol];
     const coin = coins.find((c) => c.id === id);
     const quote = quotes[symbol];
-    return { id, symbol, price: quote?.price, stale: !!quote && !isFreshMarketPrice(quote.publishTime, now), change24h: coin?.change24h, image: coin?.image };
+    return {
+      id,
+      symbol,
+      price: quote?.price ?? coin?.price,
+      stale: !!quote && !isFreshMarketPrice(quote.publishTime, now),
+      snapshot: !quote && !!coin,
+      label: quote ? MARKET_SOURCE_LABELS[quote.source] : coin ? "CoinGecko market snapshot" : undefined,
+      change24h: coin?.change24h,
+      image: coin?.image,
+    };
   });
-  const extras = coins.filter((c) => !liveRows.some((r) => r.id === c.id)).map((c) => ({ ...c, stale: false }));
+  const extras = coins.filter((c) => !liveRows.some((r) => r.id === c.id)).map((c) => ({ ...c, stale: false, snapshot: false, label: "CoinGecko market snapshot" }));
   const items = [...liveRows, ...extras];
   const row = (dup: boolean) =>
     items.map((c) => (
       <div className="mq" key={(dup ? "b" : "a") + c.id} aria-hidden={dup || undefined}>
         <TokenLogo src={c.image} size={14} alt={dup ? "" : c.id} />
         <span className="sym">{c.symbol}</span>
-        {c.price === undefined ? <span className="num muted">Unavailable</span> : <span className="num">{coinPrice(c.price)}{c.stale && <span className="muted"> Delayed</span>}</span>}
+        {c.price === undefined ? (
+          <span className="num muted">Unavailable</span>
+        ) : (
+          <span className="num" title={c.label}>
+            {coinPrice(c.price)}
+            {c.stale && <span className="muted"> Delayed</span>}
+            {c.snapshot && <span className="muted"> Snapshot</span>}
+          </span>
+        )}
         {c.change24h !== undefined && <span className={`num ${c.change24h < 0 ? "down" : "up"}`}>{pct(c.change24h, 2)}</span>}
       </div>
     ));

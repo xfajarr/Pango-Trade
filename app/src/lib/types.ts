@@ -2,12 +2,13 @@ import type { Asset, Side } from "./pricing";
 import type { MarketSymbol } from "./marketPrices";
 
 export interface PriceSnapshot {
+  source: "coingecko" | "hyperliquid";
   price: number;
   publishTime: number; // UNIX milliseconds from the upstream feed
 }
 
 export interface PricesResponse {
-  source: "coingecko";
+  source: PriceSnapshot["source"] | "mixed";
   prices: Partial<Record<MarketSymbol, PriceSnapshot>>;
 }
 
