@@ -2,35 +2,26 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { HTTPException } from 'hono/http-exception';
-import type { Pool } from 'pg';
+import type { Db } from '../db/client.js';
 import { normalizeAuthChainId, normalizeAuthOrigin } from './config.js';
+import { challengeBody, validateJson, verifyBody } from './input.js';
 import {
-  CHALLENGE_COOKIE_SECONDS,
-  SESSION_COOKIE_SECONDS,
+  CHALLENGE_TTL_SECONDS,
+  SESSION_TTL_SECONDS,
   createChallenge,
   hashCookieToken,
   isValidProof,
   newCookieToken,
-  parseChallengeRequest,
-  parseProof,
-} from './proof.js';
+} from './siws.js';
 import { createAuthStore } from './store.js';
 
 export type AuthConfig = {
-  pool: Pool;
+  db: Db;
   origin: string;
   chainId: string;
 };
 
 const invalidProof = () => new HTTPException(401, { message: 'Invalid or expired sign-in request' });
-
-async function readJson(c: Context): Promise<unknown> {
-  try {
-    return await c.req.json();
-  } catch {
-    throw new HTTPException(400, { message: 'Invalid JSON body' });
-  }
-}
 
 function tooMany(c: Context, error: string) {
   c.header('Retry-After', '60');
@@ -38,10 +29,9 @@ function tooMany(c: Context, error: string) {
 }
 
 export function createAuthRoutes(config: AuthConfig) {
-  const pool = config.pool;
   const origin = normalizeAuthOrigin(config.origin);
   const chainId = normalizeAuthChainId(config.chainId);
-  const store = createAuthStore(pool);
+  const store = createAuthStore(config.db);
   const secureCookies = new URL(origin).protocol === 'https:';
   const sessionCookieName = secureCookies ? '__Host-pango_session' : 'pango_session';
   const challengeCookieName = secureCookies ? '__Host-pango_challenge' : 'pango_challenge';
@@ -72,20 +62,27 @@ export function createAuthRoutes(config: AuthConfig) {
 
   const routes = new Hono();
 
-  routes.post('/challenge', ...jsonRequest, async (c) => {
-    const address = parseChallengeRequest(await readJson(c));
-    if (!(await store.allowAttempt('challenge', address))) return tooMany(c, 'Too many sign-in requests');
-    const challenge = createChallenge(address, origin, chainId);
+  routes.post('/challenge', ...jsonRequest, validateJson(challengeBody), async (c) => {
+    const { walletAddress } = c.req.valid('json');
+    if (!(await store.allowAttempt('challenge', walletAddress.address))) return tooMany(c, 'Too many sign-in requests');
+    const challenge = createChallenge(walletAddress.address, origin, chainId);
     const browser = newCookieToken();
     await store.saveChallenge(challenge, browser.hash);
-    setCookie(c, challengeCookieName, browser.value, { ...cookieOptions, maxAge: CHALLENGE_COOKIE_SECONDS });
+    setCookie(c, challengeCookieName, browser.value, { ...cookieOptions, maxAge: CHALLENGE_TTL_SECONDS });
     return c.json({ challengeId: challenge.id, input: challenge.input });
   });
 
-  routes.post('/verify', ...jsonRequest, async (c) => {
+  routes.post('/verify', ...jsonRequest, validateJson(verifyBody), async (c) => {
     const challengeHash = hashCookieToken(getCookie(c, challengeCookieName));
     if (!challengeHash) throw invalidProof();
-    const proof = parseProof(await readJson(c));
+    const body = c.req.valid('json');
+    const proof = {
+      challengeId: body.challengeId,
+      walletAddress: body.walletAddress.address,
+      publicKey: body.walletAddress.publicKey,
+      signedMessage: body.signedMessage,
+      signature: body.signature,
+    };
     if (!(await store.allowAttempt('verify', challengeHash))) return tooMany(c, 'Too many sign-in attempts');
     const input = await store.findChallenge(proof.challengeId, challengeHash);
     if (!input || !isValidProof(input, proof)) throw invalidProof();
@@ -98,7 +95,7 @@ export function createAuthRoutes(config: AuthConfig) {
       priorSessionHash: hashCookieToken(getCookie(c, sessionCookieName)),
     });
     if (!user) throw invalidProof();
-    setCookie(c, sessionCookieName, session.value, { ...cookieOptions, maxAge: SESSION_COOKIE_SECONDS });
+    setCookie(c, sessionCookieName, session.value, { ...cookieOptions, maxAge: SESSION_TTL_SECONDS });
     deleteCookie(c, challengeCookieName, cookieOptions);
     return c.json({ user });
   });

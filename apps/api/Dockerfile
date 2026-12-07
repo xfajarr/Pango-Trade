@@ -13,9 +13,10 @@ USER node
 RUN pnpm --filter @pango/api... install --frozen-lockfile
 
 COPY --chown=node:node apps/api/tsconfig.json apps/api/tsconfig.json
+COPY --chown=node:node apps/api/drizzle.config.ts apps/api/drizzle.config.ts
+COPY --chown=node:node apps/api/drizzle apps/api/drizzle
 COPY --chown=node:node apps/api/src apps/api/src
-COPY --chown=node:node apps/api/migrations apps/api/migrations
 COPY --chown=node:node apps/api/scripts apps/api/scripts
 
 RUN pnpm --filter @pango/api build
-CMD ["pnpm", "--filter", "@pango/api", "start"]
+CMD ["node", "apps/api/dist/index.js"]

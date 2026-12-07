@@ -56,7 +56,7 @@ Local backend with Docker Compose (OrbStack or Docker Desktop):
 docker compose -p pango-siws up -d --build
 ```
 
-This starts Postgres and the API on `127.0.0.1:3001` by default. If port 3001 is already taken on the host, publish another port instead:
+This starts Postgres, runs the reviewed Drizzle migrations as a one-shot `migrate` service, then starts the API on `127.0.0.1:3001` by default. If port 3001 is already taken on the host, publish another port instead:
 
 ```bash
 API_HOST_PORT=4301 docker compose -p pango-siws up -d
@@ -74,9 +74,9 @@ Open exactly `http://localhost:3000` (the API only accepts this Origin), connect
 
 `PANGO_API_ORIGIN` is server-only and never shipped to the browser. In deployments set it to the API origin and set `AUTH_ORIGIN` on the API to the app's HTTPS origin (the API rejects non-localhost HTTP origins). Do not share sessions between preview and production.
 
-The host `pnpm dev:api` still works for a health-check-only API, or for auth if `DATABASE_URL`, `AUTH_ORIGIN` and the migration are configured manually. API integration tests run against a dedicated disposable database via `TEST_DATABASE_URL`; test schemas are left in that database.
+The host `pnpm dev:api` still works for a health-check-only API, or for auth if `DATABASE_URL` and `AUTH_ORIGIN` are set and `pnpm --filter @pango/api db:migrate` has run against that database. API integration tests run against a dedicated disposable database via `TEST_DATABASE_URL`; test schemas are left in that database. Never reset a shared database to make a migration pass.
 
-For maintainers: `apps/api/src/app.ts` only composes the app (`/health`, the `/api/auth` mount and shared JSON errors). Auth lives under `apps/api/src/auth/`: `routes.ts` (HTTP handlers and cookies), `proof.ts` (SIWS message, token and body validation), `store.ts` (all SQL, transactions and rate limits) and `config.ts` (env normalizers).
+For maintainers: `apps/api/src/app.ts` only composes the app (`/health`, `/ready`, the `/api/auth` mount and shared JSON errors); `apps/api/src/index.ts` owns process lifecycle and graceful shutdown. Auth lives under `apps/api/src/auth/`: `routes.ts` (HTTP handlers, cookies and Zod input schemas from `input.ts`), `siws.ts` (SIWS messages, cookie tokens, canonical encoding and signature verification — no Hono/Postgres), `store.ts` (Drizzle queries, transactions and rate limits) and `config.ts` (env normalizers). The typed schema is `apps/api/src/db/schema.ts`; reviewed SQL lives in `apps/api/drizzle/` (regenerate with `pnpm --filter @pango/api db:generate`, review before committing). The initial migration adopts a fresh database or the exact legacy auth schema only — it does not repair arbitrary schema drift. The worker service and ingress remain out of scope.
 
 ## Build the program and SDK
 

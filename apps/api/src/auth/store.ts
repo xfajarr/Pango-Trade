@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import type { SolanaSignInInput } from '@solana/wallet-standard-features';
+import type { Db } from '../db/client.js';
+import { authChallenges, authRateLimits, authSessions, users } from '../db/schema.js';
+import { SESSION_TTL_SECONDS } from './siws.js';
 
 export type AuthUser = {
   id: string;
@@ -9,40 +12,43 @@ export type AuthUser = {
   lastLoginAt: string;
 };
 
-type UserRow = {
-  id: string;
-  wallet_address: string;
-  created_at: Date | string;
-  last_login_at: Date | string;
-};
-
-function toAuthUser(row: UserRow): AuthUser {
-  const toIso = (value: Date | string) => (value instanceof Date ? value.toISOString() : new Date(value).toISOString());
+function toAuthUser(row: typeof users.$inferSelect): AuthUser {
   return {
     id: row.id,
-    walletAddress: row.wallet_address,
-    createdAt: toIso(row.created_at),
-    lastLoginAt: toIso(row.last_login_at),
+    walletAddress: row.walletAddress,
+    createdAt: row.createdAt.toISOString(),
+    lastLoginAt: row.lastLoginAt.toISOString(),
   };
 }
 
-export function createAuthStore(pool: Pool) {
+const pendingChallenge = (id: string, browserHash: string) =>
+  and(
+    eq(authChallenges.id, id),
+    eq(authChallenges.browserHash, browserHash),
+    isNull(authChallenges.consumedAt),
+    gt(authChallenges.expiresAt, sql`clock_timestamp()`),
+  );
+
+export function createAuthStore(db: Db) {
   async function allowRate(scope: string, limit: number): Promise<boolean> {
-    const result = await pool.query(
-      `INSERT INTO auth_rate_limits (scope, bucket, count)
-       VALUES ($1, date_trunc('minute', now()), 1)
-       ON CONFLICT (scope, bucket)
-       DO UPDATE SET count = auth_rate_limits.count + 1
-       WHERE auth_rate_limits.count < $2
-       RETURNING count`,
-      [scope, limit],
-    );
-    return result.rowCount === 1;
+    const rows = await db
+      .insert(authRateLimits)
+      .values({ scope, bucket: sql`date_trunc('minute', now())`, count: 1 })
+      .onConflictDoUpdate({
+        target: [authRateLimits.scope, authRateLimits.bucket],
+        set: { count: sql`${authRateLimits.count} + 1` },
+        setWhere: lt(authRateLimits.count, limit),
+      })
+      .returning({ count: authRateLimits.count });
+    return rows.length === 1;
   }
 
-  async function revokeSession(sessionHash: string | null, db: Pool | PoolClient = pool) {
+  async function revokeSession(sessionHash: string | null, client: Pick<Db, 'update'> = db) {
     if (!sessionHash) return;
-    await db.query('UPDATE auth_sessions SET revoked_at=now() WHERE token_hash=$1 AND revoked_at IS NULL', [sessionHash]);
+    await client
+      .update(authSessions)
+      .set({ revokedAt: sql`now()` })
+      .where(and(eq(authSessions.tokenHash, sessionHash), isNull(authSessions.revokedAt)));
   }
 
   return {
@@ -53,21 +59,15 @@ export function createAuthStore(pool: Pool) {
     },
 
     async saveChallenge(challenge: { id: string; input: SolanaSignInInput; expiresAt: Date }, browserHash: string): Promise<void> {
-      await pool.query('INSERT INTO auth_challenges (id,browser_hash,input,expires_at) VALUES ($1,$2,$3,$4)', [
-        challenge.id,
-        browserHash,
-        challenge.input,
-        challenge.expiresAt,
-      ]);
+      await db.insert(authChallenges).values({ ...challenge, browserHash });
     },
 
     async findChallenge(id: string, browserHash: string): Promise<SolanaSignInInput | null> {
-      const result = await pool.query<{ input: SolanaSignInInput }>(
-        `SELECT input FROM auth_challenges
-         WHERE id=$1 AND browser_hash=$2 AND consumed_at IS NULL AND expires_at>clock_timestamp()`,
-        [id, browserHash],
-      );
-      return result.rowCount === 1 ? result.rows[0].input : null;
+      const rows = await db
+        .select({ input: authChallenges.input })
+        .from(authChallenges)
+        .where(pendingChallenge(id, browserHash));
+      return rows.length === 1 ? rows[0].input : null;
     },
 
     async startSession(args: {
@@ -77,52 +77,46 @@ export function createAuthStore(pool: Pool) {
       sessionHash: string;
       priorSessionHash: string | null;
     }): Promise<AuthUser | null> {
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        const consumed = await client.query(
-          `UPDATE auth_challenges
-           SET consumed_at=clock_timestamp()
-           WHERE id=$1 AND browser_hash=$2 AND consumed_at IS NULL AND expires_at>clock_timestamp()
-           RETURNING id`,
-          [args.challengeId, args.challengeHash],
-        );
-        if (consumed.rowCount !== 1) {
-          await client.query('ROLLBACK');
-          return null;
-        }
-        const users = await client.query<UserRow>(
-          `INSERT INTO users (id,wallet_address) VALUES ($1,$2)
-           ON CONFLICT (wallet_address)
-           DO UPDATE SET last_login_at=clock_timestamp()
-           RETURNING id,wallet_address,created_at,last_login_at`,
-          [randomUUID(), args.walletAddress],
-        );
-        await revokeSession(args.priorSessionHash, client);
-        await client.query(
-          "INSERT INTO auth_sessions (token_hash,user_id,expires_at) VALUES ($1,$2,now()+interval '7 days')",
-          [args.sessionHash, users.rows[0].id],
-        );
-        const user = toAuthUser(users.rows[0]);
-        await client.query('COMMIT');
-        return user;
-      } catch (error) {
-        await client.query('ROLLBACK').catch(() => undefined);
-        throw error;
-      } finally {
-        client.release();
-      }
+      return db.transaction(async (tx) => {
+        const [consumed] = await tx
+          .update(authChallenges)
+          .set({ consumedAt: sql`clock_timestamp()` })
+          .where(pendingChallenge(args.challengeId, args.challengeHash))
+          .returning({ id: authChallenges.id });
+        if (!consumed) return null;
+        const [user] = await tx
+          .insert(users)
+          .values({ id: randomUUID(), walletAddress: args.walletAddress })
+          .onConflictDoUpdate({ target: users.walletAddress, set: { lastLoginAt: sql`clock_timestamp()` } })
+          .returning();
+        await revokeSession(args.priorSessionHash, tx);
+        await tx.insert(authSessions).values({
+          tokenHash: args.sessionHash,
+          userId: user.id,
+          expiresAt: sql`now() + ${SESSION_TTL_SECONDS} * interval '1 second'`,
+        });
+        return toAuthUser(user);
+      });
     },
 
     async findUser(sessionHash: string): Promise<AuthUser | null> {
-      const result = await pool.query<UserRow>(
-        `SELECT u.id,u.wallet_address,u.created_at,u.last_login_at
-         FROM auth_sessions s
-         JOIN users u ON u.id=s.user_id
-         WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()`,
-        [sessionHash],
-      );
-      return result.rowCount === 1 ? toAuthUser(result.rows[0]) : null;
+      const rows = await db
+        .select({
+          id: users.id,
+          walletAddress: users.walletAddress,
+          createdAt: users.createdAt,
+          lastLoginAt: users.lastLoginAt,
+        })
+        .from(authSessions)
+        .innerJoin(users, eq(users.id, authSessions.userId))
+        .where(
+          and(
+            eq(authSessions.tokenHash, sessionHash),
+            isNull(authSessions.revokedAt),
+            gt(authSessions.expiresAt, sql`now()`),
+          ),
+        );
+      return rows.length === 1 ? toAuthUser(rows[0]) : null;
     },
 
     revokeSession,
@@ -131,8 +125,10 @@ export function createAuthStore(pool: Pool) {
 
 export type AuthStore = ReturnType<typeof createAuthStore>;
 
-export async function pruneExpiredAuth(pool: Pool): Promise<void> {
-  await pool.query("DELETE FROM auth_rate_limits WHERE bucket < now() - interval '5 minutes'");
-  await pool.query('DELETE FROM auth_challenges WHERE expires_at <= now()');
-  await pool.query("DELETE FROM auth_sessions WHERE expires_at <= now() OR revoked_at < now() - interval '7 days'");
+export async function pruneExpiredAuth(db: Db): Promise<void> {
+  await db.delete(authRateLimits).where(lt(authRateLimits.bucket, sql`now() - interval '5 minutes'`));
+  await db.delete(authChallenges).where(sql`${authChallenges.expiresAt} <= now()`);
+  await db
+    .delete(authSessions)
+    .where(or(sql`${authSessions.expiresAt} <= now()`, lt(authSessions.revokedAt, sql`now() - interval '7 days'`)));
 }

@@ -1,3 +1,9 @@
+x-api-image: &api-image
+  image: pango-local-api
+  build:
+    context: .
+    dockerfile: apps/api/Dockerfile
+
 services:
   db:
     image: postgres:18-alpine
@@ -15,10 +21,18 @@ services:
       timeout: 3s
       retries: 20
 
+  migrate:
+    <<: *api-image
+    environment:
+      DATABASE_URL: postgres://pango:pango-local@db:5432/pango
+    command: ["node", "apps/api/scripts/migrate.mjs"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   api:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
+    <<: *api-image
     environment:
       DATABASE_URL: postgres://pango:pango-local@db:5432/pango
       AUTH_ORIGIN: http://localhost:3000
@@ -29,7 +43,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: ["sh", "-c", "pnpm --filter @pango/api db:migrate && pnpm --filter @pango/api start"]
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   pango-siws-db:

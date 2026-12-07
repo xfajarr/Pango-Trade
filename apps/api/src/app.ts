@@ -1,14 +1,28 @@
+import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { createAuthRoutes, type AuthConfig } from './auth/routes.js';
+import { checkDb } from './db/client.js';
 
 export type { AuthConfig };
 export type { AuthUser } from './auth/store.js';
 
 export function createApp(auth?: AuthConfig) {
-  const app = new Hono();
+  const app = new Hono<{ Variables: { requestId: string } }>();
+
+  app.use('*', async (c, next) => {
+    const requestId = randomUUID();
+    c.set('requestId', requestId);
+    c.header('X-Request-Id', requestId);
+    await next();
+  });
 
   app.get('/health', (c) => c.json({ status: 'ok' }));
+  app.get('/ready', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const ready = auth ? await checkDb(auth.db) : false;
+    return c.json({ status: ready ? 'ok' : 'unavailable' }, ready ? 200 : 503);
+  });
   app.use('/api/auth/*', async (c, next) => {
     c.header('Cache-Control', 'no-store');
     await next();
@@ -21,7 +35,7 @@ export function createApp(auth?: AuthConfig) {
   app.notFound((c) => c.json({ error: 'Not found' }, 404));
   app.onError((error, c) => {
     if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
-    console.error('Unexpected API error');
+    console.error(JSON.stringify({ event: 'unhandled_request_error', requestId: c.get('requestId') }));
     return c.json({ error: 'Internal server error' }, 500);
   });
   return app;
