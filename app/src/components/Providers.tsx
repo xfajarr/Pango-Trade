@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ConnectionProvider, WalletProvider } from "@solana/wallet-adapter-react";
-import { WalletModalProvider } from "@solana/wallet-adapter-react-ui";
 import { clusterApiUrl } from "@solana/web3.js";
 import { MarketProvider } from "@/state/market";
 import { TurboProvider } from "@/state/turbo";
 import { ToastProvider } from "./Toasts";
+import { WalletConnectModalProvider } from "./WalletConnectModal";
 import "@solana/wallet-adapter-react-ui/styles.css";
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -20,13 +20,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ConnectionProvider endpoint={endpoint}>
       <WalletProvider wallets={wallets} autoConnect>
-        <WalletModalProvider>
+        <WalletConnectModalProvider>
           <ToastProvider>
             <MarketProvider>
               <TurboProvider>{children}</TurboProvider>
             </MarketProvider>
           </ToastProvider>
-        </WalletModalProvider>
+        </WalletConnectModalProvider>
       </WalletProvider>
     </ConnectionProvider>
   );
