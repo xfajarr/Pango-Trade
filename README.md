@@ -97,6 +97,7 @@ When the frontend or worker is ready to consume the SDK, add `"@pango/sdk": "wor
 - `/api/prices`: BTC/ETH/SOL snapshots from CoinGecko Analyst (`/simple/price`, batched once per 30s per server process, keyed by the upstream `last_updated_at`; a quote is fresh for 90s). Without `COINGECKO_PRO_API_KEY` the route returns 503 and the UI shows prices as unavailable. ETH is display-only; SOL/BTC drive the perp assets.
 - `/api/candles`: OHLC history from Coinbase.
 - `/api/coins`: 24h stats and token logos from the CoinGecko demo tier (cached 60s), independent of the price feed.
+- SOL "Live" chart on `/perps` (experimental): public Hyperliquid BBO midpoint over the browser's own websocket session — no key, not part of the CoinGecko paper quote or the Coinbase history feed.
 - `/api/events`, `/api/leaderboard`, `/api/activity`: every open, close, settle and bet from connected wallets is appended to `app/.data/events.jsonl`; the leaderboard, live trades and open interest are computed from it. No seeded or example rows. This file store is the stand-in for the Helius indexer that will read the Anchor program.
 
 ## What is still paper
