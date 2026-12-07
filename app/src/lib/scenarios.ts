@@ -15,7 +15,7 @@ export const SCENARIOS: Scenario[] = [
     id: "recover",
     title: "Wick, then recovery",
     blurb: "Price dips through the floor mid-day, then rallies into the close.",
-    expect: "The perp is liquidated at the wick. Turbo stays open and settles in profit.",
+    expect: "The perp is liquidated at the wick. Pango stays open and settles in profit.",
     keys: [[0, 0], [0.1, 0.12], [0.22, -0.25], [0.34, -0.7], [0.43, -1.2], [0.48, -1.05], [0.56, -0.55], [0.68, -0.05], [0.8, 0.3], [0.9, 0.5], [1, 0.62]],
   },
   {
@@ -29,7 +29,7 @@ export const SCENARIOS: Scenario[] = [
     id: "rally",
     title: "Rally past the cap",
     blurb: "Price climbs hard all day and keeps going.",
-    expect: "The perp keeps the whole upside. Turbo’s profit stops at the cap, about 3× what you put in.",
+    expect: "The perp keeps the whole upside. Pango’s profit stops at the cap, about 3× what you put in.",
     keys: [[0, 0], [0.15, 0.35], [0.3, 0.9], [0.45, 1.6], [0.6, 2.2], [0.75, 3.0], [0.9, 3.5], [1, 3.8]],
   },
 ];

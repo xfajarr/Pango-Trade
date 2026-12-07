@@ -288,7 +288,7 @@ td code { white-space: nowrap; }
 <a class="" href="#12-risiko">12. Risiko</a>
 <a class="" href="#13-pertanyaan-untuk-reviewer">13. Pertanyaan untuk reviewer</a></nav></div></aside>
   <main class="doc"><section class="frame hero"><h1 id="pango-spec-amp-implementation-plan-smart-contract-hedge-dan-backend">Pango — Spec &amp; Implementation Plan: Smart Contract, Hedge, dan Backend</h1>
-<p>Status: <strong>Draft v2 untuk review</strong> · Senin 7 Des 2026, 15:00 WIB<br>Deadline submission: <strong>Rabu 9 Des 2026, 04:00 WIB</strong> (Selasa 8 Des, 16:00 ET), sekitar 37 jam dari draft ini.<br>Nama produk: <strong>Pango</strong> (sebelumnya Turbo). Domain: pangotrade.xyz.<br>Sumber: <code>app/src/lib/pricing.ts</code>, <code>app/src/lib/durations.ts</code>, <code>app/src/state/turbo.tsx</code>, <code>app/src/lib/types.ts</code>, dokumen &quot;Turbo — Kebutuhan Backend &amp; Infra&quot;, docs Pyth, docs + SDK Phoenix (Rise).</p>
+<p>Status: <strong>Draft v2 untuk review</strong> · Senin 7 Des 2026, 15:00 WIB<br>Deadline submission: <strong>Rabu 9 Des 2026, 04:00 WIB</strong> (Selasa 8 Des, 16:00 ET), sekitar 37 jam dari draft ini.<br>Nama produk: <strong>Pango</strong>. Domain: pangotrade.xyz.<br>Sumber: <code>app/src/lib/pricing.ts</code>, <code>app/src/lib/durations.ts</code>, <code>app/src/state/pango.tsx</code>, <code>app/src/lib/types.ts</code>, dokumen &quot;Turbo — Kebutuhan Backend &amp; Infra&quot;, docs Pyth, docs + SDK Phoenix (Rise).</p>
 <p>Cara review: bagian bertanda <span class="review">[REVIEW]</span> butuh persetujuan eksplisit. Bagian lain boleh langsung dieksekusi kalau tidak ada keberatan.</p>
 <p>Perubahan dari v1: rename ke Pango; tiga environment (local, devnet, mainnet beta); hedge vault di Phoenix (mainnet) dan di Pango DevPerp (devnet); Fade on-chain dikeluarkan dari scope; jadwal disusun ulang dari Senin 15:00.</p></section>
 <section class="frame doc-section"><div class="sh"><h2 id="0-tldr">0. TL;DR</h2></div><div class="sb">
@@ -650,7 +650,7 @@ order           = target_hedge − posisi_hedge_saat_ini
 <tr><td><code>cursor</code></td><td>key, value</td></tr>
 <tr><td><code>leaderboard</code> (view)</td><td>per wallet: pnl, roi, trades, win_rate, avg_lev, wicks</td></tr></tbody></table></div>
 <p>Semua tabel punya kolom <code>cluster</code> supaya devnet dan mainnet bisa memakai satu database. Angka mentah disimpan sebagai <code>bigint</code>.</p>
-<p>Metrik wick (konsisten dengan <code>turbo.tsx</code> sekarang):</p>
+<p>Metrik wick (konsisten dengan <code>pango.tsx</code> sekarang):</p>
 <ul>
 <li><code>perp_would_liquidate</code>: harga terburuk melewati <code>perpLiq(side, entry, lev)</code>.</li>
 <li><code>crossed_floor</code>: harga terburuk melewati floor.</li>
@@ -671,7 +671,7 @@ order           = target_hedge − posisi_hedge_saat_ini
 <p>Tidak ada secret di repo. Di mainnet, <code>HEDGE_KEYPAIR</code> hanya memegang treasury hedge (±$300) dan SOL fee.</p></div></section>
 <section class="frame doc-section"><div class="sh"><h2 id="8-kontrak-frontend-ringkas">8. Kontrak frontend (ringkas)</h2></div><div class="sb">
 <ol>
-<li><code>turbo.tsx</code> dipecah menjadi adapter dengan interface yang sama: <code>paperAdapter</code> (mode demo, tetap ada) dan <code>chainAdapter</code>. Cluster dipilih lewat env + toggle devnet/mainnet di UI.</li>
+<li><code>pango.tsx</code> dipecah menjadi adapter dengan interface yang sama: <code>paperAdapter</code> (mode demo, tetap ada) dan <code>chainAdapter</code>. Cluster dipilih lewat env + toggle devnet/mainnet di UI.</li>
 <li>Quote preview dari <code>pricing.ts</code>, tapi <strong>vol diambil dari Config on-chain</strong> supaya preview sama dengan yang dibayar program.</li>
 <li>Open: update dari <code>/api/pyth/update</code> → tx <code>PythSolanaReceiver</code> + <code>open_position</code> (<code>min_q</code> = preview × 99.5%, <code>limit_price</code> = harga ± 0.5%) → satu kali sign → toast pending/confirmed/failed + link Explorer.</li>
 <li>Posisi dari <code>/api/positions</code>, cadangan <code>getProgramAccounts</code> (memcmp owner).</li>

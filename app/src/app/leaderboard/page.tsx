@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { TokenLogo } from "@/components/TokenLogo";
-import { useTurbo } from "@/state/turbo";
+import { usePango } from "@/state/pango";
 import { useMarket } from "@/state/market";
 import { pct, shortAddr, signedUsd, usd } from "@/lib/format";
 import { userStats } from "@/lib/stats";
@@ -20,7 +20,7 @@ function verb(e: TradeEvent) {
 }
 
 export default function LeaderboardPage() {
-  const { history, owner, demo } = useTurbo();
+  const { history, owner, demo } = usePango();
   const { now } = useMarket();
   const [period, setPeriod] = useState<PeriodKey>("w");
   const [metric, setMetric] = useState<"pnl" | "roi">("pnl");

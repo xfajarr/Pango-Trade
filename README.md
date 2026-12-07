@@ -1,4 +1,4 @@
-# turbo.trade / Pango
+# Pango
 
 Leverage on SOL and BTC that cannot be liquidated. Each position is a fully collateralized call spread (long) or put spread (short): the floor is checked only at expiry, so a wick through it does not close you out, and your max loss is the collateral you put in.
 
@@ -72,7 +72,7 @@ If you used the `API_HOST_PORT` override above, change the URL accordingly (for 
 
 Open http://localhost:3000/perps?demo=0 (the API only accepts this Origin), click **Connect wallet** and choose a wallet. Approve the connection if your wallet asks, then sign the SIWS message when prompted. If you decline, you can retry from the wallet menu. Refreshing or auto-reconnecting never requests a signature. **Sign out** clears the session. Disconnect also revokes the Pango session before disconnecting the wallet. Sign-in only proves wallet ownership — no transaction is sent and no RPC call is required. User profiles store only an ID, wallet address and timestamps; session tokens are hashed.
 
-The header shows the connected wallet's Devnet SOL and devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) balances; the SOL/USDC icons are vendored from the Solana token-list registry under `app/public/`.
+The header shows the connected wallet's Devnet SOL and devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) balances; the header icons are the [Solana logomark mirrored by React Web3 Icons](https://cdn.jsdelivr.net/npm/react-web3-icons@5.1.0/dist/svg/chain/Solana.svg) and the [Circle USDC logo via Wikimedia](https://upload.wikimedia.org/wikipedia/commons/4/4a/Circle_USDC_Logo.svg), vendored under `app/public/`.
 
 `PANGO_API_ORIGIN` is server-only and never shipped to the browser. In deployments set it to the API origin and set `AUTH_ORIGIN` on the API to the app's HTTPS origin (the API rejects non-localhost HTTP origins). Do not share sessions between preview and production.
 

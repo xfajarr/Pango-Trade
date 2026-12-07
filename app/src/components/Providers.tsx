@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ConnectionProvider, WalletProvider } from "@solana/wallet-adapter-react";
 import { clusterApiUrl } from "@solana/web3.js";
 import { MarketProvider } from "@/state/market";
-import { TurboProvider } from "@/state/turbo";
+import { PangoProvider } from "@/state/pango";
 import { ToastProvider } from "./Toasts";
 import { WalletConnectModalProvider } from "./WalletConnectModal";
 import "@solana/wallet-adapter-react-ui/styles.css";
@@ -23,7 +23,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <WalletConnectModalProvider>
           <ToastProvider>
             <MarketProvider>
-              <TurboProvider>{children}</TurboProvider>
+              <PangoProvider>{children}</PangoProvider>
             </MarketProvider>
           </ToastProvider>
         </WalletConnectModalProvider>

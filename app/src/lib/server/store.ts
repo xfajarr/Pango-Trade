@@ -7,7 +7,7 @@ import type { TradeEvent } from "../types";
 // Stand-in for the Helius-webhook indexer that will read the Anchor program later.
 // On Vercel the deploy is read-only except /tmp, which is per-instance and wiped on cold starts:
 // fine for a devnet demo feed, but a real indexer/DB replaces this before mainnet.
-const DIR = process.env.TURBO_DATA_DIR || (process.env.VERCEL ? "/tmp/turbo-data" : path.join(process.cwd(), ".data"));
+const DIR = process.env.PANGO_DATA_DIR || process.env.TURBO_DATA_DIR || (process.env.VERCEL ? "/tmp/turbo-data" : path.join(process.cwd(), ".data"));
 const FILE = path.join(DIR, "events.jsonl");
 
 let memo: TradeEvent[] | null = null;

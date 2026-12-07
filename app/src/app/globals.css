@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* turbo.trade
+/* pango.trade
    Layout: sticky header + live coin marquee, then each page as roomy 16px-radius frames on a 16px grid.
    Obsidian blacks and whites carry the UI; a hot orange is the only accent: primary actions, selection and focus. */
 :root {

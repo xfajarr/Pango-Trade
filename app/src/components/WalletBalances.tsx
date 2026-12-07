@@ -5,8 +5,8 @@ import { useWalletBalances, type WalletAmount } from "@/lib/useWalletBalances";
 import { HeaderDisclosure } from "./HeaderDisclosure";
 
 const TOKENS = [
-  { symbol: "SOL", name: "Solana", icon: "/solana.png", decimals: 9 },
-  { symbol: "USDC", name: "USD Coin", icon: "/usdc.png", decimals: 6 },
+  { symbol: "SOL", name: "Solana", icon: "/solana.svg", decimals: 9 },
+  { symbol: "USDC", name: "USD Coin", icon: "/usdc.svg", decimals: 6 },
 ] as const;
 
 function formatAmount(value: bigint, decimals: number, maxDecimals = decimals) {
@@ -25,16 +25,14 @@ function Amount({ token, amount, maxDecimals }: { token: (typeof TOKENS)[number]
 
 export function WalletBalances() {
   const { connected, amounts, refresh } = useWalletBalances();
+  const icons = TOKENS.map((token) => <Image key={token.symbol} src={token.icon} width={16} height={16} alt="" unoptimized />);
   const trigger = connected ? (
     <>
-      <span className="header-balance-icons is-compact">
-        <Image src="/solana.png" width={16} height={16} alt="" />
-        <Image src="/usdc.png" width={16} height={16} alt="" />
-      </span>
+      <span className="header-balance-icons is-compact">{icons}</span>
       <span className="header-balance-amounts num">
         {TOKENS.map((token) => (
           <span className="header-balance-preview" key={token.symbol}>
-            <Image src={token.icon} width={16} height={16} alt="" />
+            <Image src={token.icon} width={16} height={16} alt="" unoptimized />
             <span className="header-balance-amount"><Amount token={token} amount={amounts?.[token.symbol] ?? null} maxDecimals={token.symbol === "SOL" ? 4 : 2} /></span>
             <span className="header-option-symbol">{token.symbol}</span>
           </span>
@@ -43,10 +41,7 @@ export function WalletBalances() {
     </>
   ) : (
     <>
-      <span className="header-balance-icons">
-        <Image src="/solana.png" width={16} height={16} alt="" />
-        <Image src="/usdc.png" width={16} height={16} alt="" />
-      </span>
+      <span className="header-balance-icons">{icons}</span>
       <span className="header-balance-label">Balances</span>
     </>
   );
@@ -60,7 +55,7 @@ export function WalletBalances() {
           {TOKENS.map((token) => (
             <div className="header-option" key={token.symbol}>
               <span className="header-option-token">
-                <Image src={token.icon} width={16} height={16} alt="" />
+                <Image src={token.icon} width={20} height={20} alt="" unoptimized />
                 <span>{token.name} <span className="header-option-symbol">{token.symbol}</span></span>
               </span>
               <span className="header-option-amount num"><Amount token={token} amount={amounts?.[token.symbol] ?? null} /></span>

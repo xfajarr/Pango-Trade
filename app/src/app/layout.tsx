@@ -7,7 +7,7 @@ import "./globals.css";
 const mona = Mona_Sans({ variable: "--font-mona", subsets: ["latin"], axes: ["wdth"] });
 
 export const metadata: Metadata = {
-  title: "turbo.trade",
+  title: "Pango",
   description: "Leverage on SOL and BTC without liquidation. Your max loss is the collateral you put in.",
 };
 

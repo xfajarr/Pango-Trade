@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { useMarket } from "@/state/market";
-import { useTurbo } from "@/state/turbo";
+import { usePango } from "@/state/pango";
 import { num, pct, shortAddr } from "@/lib/format";
 import { useWalletSession } from "@/lib/useWalletSession";
 import { useToast } from "./Toasts";
@@ -65,7 +65,7 @@ const WALLET_ACTION_LABELS = { challenge: "Preparing sign-in...", signature: "Ch
 function WalletButton() {
   const { publicKey, connecting } = useWallet();
   const { setVisible } = useWalletModal();
-  const { demo } = useTurbo();
+  const { demo } = usePango();
   const toast = useToast();
   const auth = useWalletSession();
   const [menu, setMenu] = useState(false);
@@ -133,8 +133,8 @@ export function TopBar() {
       <div className="gut top-bar">
         <DotGlow origin={[0.5, 0]} reach={0.45} strength={0.9} />
         <div className="top-in max">
-          <Link className="brand" href="/perps" aria-label="Turbo home">
-            <span>turbo</span>
+          <Link className="brand" href="/perps" aria-label="Pango home">
+            <span>pango</span>
           </Link>
           <Slide as="nav" className="nav" aria-label="Main">
             {NAV.map((n) => (

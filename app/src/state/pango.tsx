@@ -8,6 +8,7 @@ import { useWallet } from "@solana/wallet-adapter-react";
 import { useMarket } from "./market";
 import { DAY_MS, YEAR_MS, markValue, payoutAt, quote, spreadValue, type Asset, type Side, volMarkup } from "@/lib/pricing";
 import type { BookPosition, Fill, HistoryItem, Position, TradeEvent } from "@/lib/types";
+import { readPangoStorage } from "@/lib/storage";
 import { DEMO_ADDRESS, isDemo } from "@/lib/demo";
 
 type Report = Omit<TradeEvent, "key" | "t" | "wallet">;
@@ -23,7 +24,7 @@ interface Saved {
   history: HistoryItem[];
 }
 
-interface TurboCtx extends Saved {
+interface PangoCtx extends Saved {
   owner: string | null;
   demo: boolean;
   openPosition: (p: { asset: Asset; side: Side; lev: number; days: number; collateral: number }) => Position | string;
@@ -55,13 +56,13 @@ export function fadeTerms(
   return { maxPayout, premium, stake: Math.max(0, maxPayout - premium), line };
 }
 
-const Ctx = createContext<TurboCtx | null>(null);
+const Ctx = createContext<PangoCtx | null>(null);
 const uid = () => Math.random().toString(36).slice(2, 10);
 const fresh = (): Saved => ({ balance: START_BALANCE, positions: [], fills: [], history: [] });
 
 function load(key: string): Saved {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readPangoStorage(localStorage, key);
     if (raw) {
       // Bets were retired: refund open stakes and pay out unclaimed wins, then drop them.
       const { bets = [], ...rest } = JSON.parse(raw) as Saved & { bets?: { status: string; cost: number; shares: number }[] };
@@ -75,11 +76,11 @@ function load(key: string): Saved {
   return fresh();
 }
 
-export function TurboProvider({ children }: { children: React.ReactNode }) {
+export function PangoProvider({ children }: { children: React.ReactNode }) {
   const { publicKey } = useWallet();
   const [demo] = useState(isDemo);
   const owner = publicKey?.toBase58() ?? (demo ? DEMO_ADDRESS : null);
-  const key = `turbo:v1:${owner ?? "guest"}`;
+  const key = `v1:${owner ?? "guest"}`;
   const { assets, now } = useMarket();
   const [s, setS] = useState<Saved>(fresh);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
@@ -101,7 +102,7 @@ export function TurboProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (loadedKey !== key) return;
     try {
-      localStorage.setItem(key, JSON.stringify(s));
+      localStorage.setItem(`pango:${key}`, JSON.stringify(s));
     } catch {
       /* ignore */
     }
@@ -169,7 +170,7 @@ export function TurboProvider({ children }: { children: React.ReactNode }) {
     });
   }, [now, assets, key, loadedKey, report]);
 
-  const openPosition: TurboCtx["openPosition"] = ({ asset, side, lev, days, collateral }) => {
+  const openPosition: PangoCtx["openPosition"] = ({ asset, side, lev, days, collateral }) => {
     const a = assets[asset];
     if (!a.ready) return "Waiting for the oracle price";
     if (collateral < MIN_COLLATERAL) return `Minimum ${MIN_COLLATERAL} USDC`;
@@ -182,7 +183,7 @@ export function TurboProvider({ children }: { children: React.ReactNode }) {
     return pos;
   };
 
-  const closePosition: TurboCtx["closePosition"] = (id) => {
+  const closePosition: PangoCtx["closePosition"] = (id) => {
     const p = s.positions.find((x) => x.id === id);
     if (!p) return null;
     const v = positionValue(p);
@@ -199,7 +200,7 @@ export function TurboProvider({ children }: { children: React.ReactNode }) {
     return v;
   };
 
-  const fade: TurboCtx["fade"] = (p, frac) => {
+  const fade: PangoCtx["fade"] = (p, frac) => {
     if (p.wallet === owner) return "You can't fade your own position";
     if (!(frac > 0)) return "Enter an amount";
     if (frac > 1 - p.filled + 1e-9) return "Only part of this position is left";
@@ -236,11 +237,11 @@ export function TurboProvider({ children }: { children: React.ReactNode }) {
   // ?seed=1. Skips a book that already has 3+ open positions.
   useEffect(() => {
     if (!demo || publicKey || loadedKey !== key || !assets.SOL.ready || !assets.BTC.ready) return;
-    const flag = `turbo:demo-seeded:${SEED_VERSION}`;
+    const flag = `demo-seeded:${SEED_VERSION}`;
     try {
       const forced = new URLSearchParams(window.location.search).has("seed");
-      if (!forced && localStorage.getItem(flag)) return;
-      localStorage.setItem(flag, "1");
+      if (!forced && readPangoStorage(localStorage, flag)) return;
+      localStorage.setItem(`pango:${flag}`, "1");
     } catch {
       return;
     }
@@ -264,8 +265,8 @@ export function TurboProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function useTurbo() {
+export function usePango() {
   const v = useContext(Ctx);
-  if (!v) throw new Error("useTurbo outside TurboProvider");
+  if (!v) throw new Error("usePango outside PangoProvider");
   return v;
 }

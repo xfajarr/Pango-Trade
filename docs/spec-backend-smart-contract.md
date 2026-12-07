@@ -2,8 +2,8 @@
 
 Status: **Draft v2 untuk review** · Senin 7 Des 2026, 15:00 WIB  
 Deadline submission: **Rabu 9 Des 2026, 04:00 WIB** (Selasa 8 Des, 16:00 ET), sekitar 37 jam dari draft ini.  
-Nama produk: **Pango** (sebelumnya Turbo). Domain: pangotrade.xyz.  
-Sumber: `app/src/lib/pricing.ts`, `app/src/lib/durations.ts`, `app/src/state/turbo.tsx`, `app/src/lib/types.ts`, dokumen "Turbo — Kebutuhan Backend & Infra", docs Pyth, docs + SDK Phoenix (Rise).
+Nama produk: **Pango**. Domain: pangotrade.xyz.\
+Sumber: `app/src/lib/pricing.ts`, `app/src/lib/durations.ts`, `app/src/state/pango.tsx`, `app/src/lib/types.ts`, dokumen "Turbo — Kebutuhan Backend & Infra", docs Pyth, docs + SDK Phoenix (Rise).
 
 Cara review: bagian bertanda **[REVIEW]** butuh persetujuan eksplisit. Bagian lain boleh langsung dieksekusi kalau tidak ada keberatan.
 
@@ -519,7 +519,7 @@ Satu proses per environment, dipilih lewat `PANGO_CLUSTER=devnet|mainnet`.
 
 Semua tabel punya kolom `cluster` supaya devnet dan mainnet bisa memakai satu database. Angka mentah disimpan sebagai `bigint`.
 
-Metrik wick (konsisten dengan `turbo.tsx` sekarang):
+Metrik wick (konsisten dengan `pango.tsx` sekarang):
 - `perp_would_liquidate`: harga terburuk melewati `perpLiq(side, entry, lev)`.
 - `crossed_floor`: harga terburuk melewati floor.
 - `wick_survived` = `crossed_floor` **dan** harga settlement di sisi profit dari floor.
@@ -546,7 +546,7 @@ Tidak ada secret di repo. Di mainnet, `HEDGE_KEYPAIR` hanya memegang treasury he
 
 ## 8. Kontrak frontend (ringkas)
 
-1. `turbo.tsx` dipecah menjadi adapter dengan interface yang sama: `paperAdapter` (mode demo, tetap ada) dan `chainAdapter`. Cluster dipilih lewat env + toggle devnet/mainnet di UI.
+1. `pango.tsx` dipecah menjadi adapter dengan interface yang sama: `paperAdapter` (mode demo, tetap ada) dan `chainAdapter`. Cluster dipilih lewat env + toggle devnet/mainnet di UI.
 2. Quote preview dari `pricing.ts`, tapi **vol diambil dari Config on-chain** supaya preview sama dengan yang dibayar program.
 3. Open: update dari `/api/pyth/update` → tx `PythSolanaReceiver` + `open_position` (`min_q` = preview × 99.5%, `limit_price` = harga ± 0.5%) → satu kali sign → toast pending/confirmed/failed + link Explorer.
 4. Posisi dari `/api/positions`, cadangan `getProgramAccounts` (memcmp owner).

@@ -15,7 +15,7 @@ import { WickDemo } from "./WickDemo";
 // the wick story in three beats; each lights up when the chart reaches it (see WickDemo phases)
 const BEATS = [
   { t: "The wick hits", d: "A normal 10x perp is liquidated on the spot, even though price turns right back." },
-  { t: "Turbo ignores it", d: "There's no margin to call, so nothing can close your trade early." },
+  { t: "Pango ignores it", d: "There's no margin to call, so nothing can close your trade early." },
   { t: "Expiry decides", d: "Only the price at the end of your round counts. The most you can lose is what you put in." },
 ];
 
@@ -51,7 +51,7 @@ function Nav() {
   return (
     <header className={`lp-nav${framed ? " framed" : ""}`}>
       <div className="lp-nav-in">
-        <Link href="/" className="lp-brand">turbo</Link>
+        <Link href="/" className="lp-brand">pango</Link>
         <nav className="lp-links" aria-label="Sections">
           <a href="#how">How it works</a>
           <a href="#steps">Trade</a>
@@ -193,12 +193,12 @@ export function Landing() {
       {/* footer: giant faint wordmark, one rounded card sitting over its lower half */}
       <footer className="lp-foot">
         <div className="lp-foot-word" aria-hidden="true">
-          <span data-parallax="0.1" data-parallax-always>turbo</span>
+          <span data-parallax="0.1" data-parallax-always>pango</span>
         </div>
         <div className="lp-foot-card">
           <div className="lp-foot-top">
             <div className="lp-foot-lead">
-              <Link href="/" className="lp-brand">turbo</Link>
+              <Link href="/" className="lp-brand">pango</Link>
               <h2>Trade the move, not the wick.</h2>
               <p>Leverage on SOL and BTC that can&apos;t be liquidated. Your floor is only checked at expiry, and the most you can lose is what you put in.</p>
               <div className="lp-foot-cta">
@@ -229,7 +229,7 @@ export function Landing() {
           </div>
           <div className="lp-foot-bar">
             <span className="legal">
-              <span className="num">© 2026 Turbo</span>
+              <span className="num">© 2026 Pango</span>
               <span>Devnet beta with paper balances. Nothing here is financial advice.</span>
             </span>
             <a href="#top">Back to top ↑</a>

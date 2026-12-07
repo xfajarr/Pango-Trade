@@ -5,7 +5,7 @@ import { useState } from "react";
 import { TokenLogo } from "@/components/TokenLogo";
 import { PositionsTable } from "@/components/PositionsTable";
 import { useToast } from "@/components/Toasts";
-import { START_BALANCE, useTurbo } from "@/state/turbo";
+import { START_BALANCE, usePango } from "@/state/pango";
 import { pct, shortAddr, shortDate, signedUsd, usd } from "@/lib/format";
 import { userStats } from "@/lib/stats";
 import type { HistoryItem } from "@/lib/types";
@@ -119,7 +119,7 @@ function ShareCard({ h, onClose }: { h: HistoryItem; onClose: () => void }) {
   const toast = useToast();
   const roi = h.pnl / h.collateral;
   const copy = () => {
-    const text = `${h.label} on turbo.trade: ${pct(roi, 1)} (${signedUsd(h.pnl)}). Never liquidated.`;
+    const text = `${h.label} on Pango: ${pct(roi, 1)} (${signedUsd(h.pnl)}). Never liquidated.`;
     navigator.clipboard?.writeText(text).then(() => toast("Copied to clipboard", text), () => toast("Copy this text", text));
   };
   return (
@@ -127,7 +127,7 @@ function ShareCard({ h, onClose }: { h: HistoryItem; onClose: () => void }) {
       <div className="share" role="dialog" aria-modal="true" aria-label="PnL card">
         <div className="share-card">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span className="brand" style={{ fontSize: 16 }}><span>turbo</span></span>
+            <span className="brand" style={{ fontSize: 16 }}><span>pango</span></span>
             <span className={`chip ${h.side === "long" || h.side === "up" ? "up" : "down"}`}><TokenLogo asset={h.asset} size={16} />{h.label}</span>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12 }}>
@@ -149,7 +149,7 @@ function ShareCard({ h, onClose }: { h: HistoryItem; onClose: () => void }) {
 }
 
 export default function PortfolioPage() {
-  const t = useTurbo();
+  const t = usePango();
   const toast = useToast();
   const [tab, setTab] = useState<"open" | "hist">("open");
   const [share, setShare] = useState<HistoryItem | null>(null);

@@ -196,11 +196,11 @@ html:has(.landing) { scroll-behavior: smooth; }
 /* phase 1+: the wick has hit */
 .lp-wick:not([data-phase="0"]) .pre { stroke: var(--down); }
 .lp-wick:not([data-phase="0"]) .dot.a { opacity: 0; }
-.lp-wick:not([data-phase="0"]) .mark, .lp-wick:not([data-phase="0"]) .perp .note.liq, .lp-wick:not([data-phase="0"]) .turbo .note:not(.win) { opacity: var(--fade); }
+.lp-wick:not([data-phase="0"]) .mark, .lp-wick:not([data-phase="0"]) .perp .note.liq, .lp-wick:not([data-phase="0"]) .pango .note:not(.win) { opacity: var(--fade); }
 /* phase 2+: price recovers; the perp only gets to watch */
 .lp-wick[data-phase="2"] .ghost, .lp-wick[data-phase="3"] .ghost, .lp-wick[data-phase="2"] .perp .note:not(.liq), .lp-wick[data-phase="3"] .perp .note:not(.liq) { opacity: var(--fade); }
 /* phase 3: expiry */
-.lp-wick[data-phase="3"] .end, .lp-wick[data-phase="3"] .turbo .note.win { opacity: var(--fade); }
+.lp-wick[data-phase="3"] .end, .lp-wick[data-phase="3"] .pango .note.win { opacity: var(--fade); }
 .lp-wick[data-phase="3"] .full { stroke: var(--up); }
 .lp-wick[data-phase="3"] .dot.b { opacity: 0; }
 

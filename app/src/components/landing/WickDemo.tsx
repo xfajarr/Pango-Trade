@@ -12,7 +12,7 @@ const DRAW = 0.6; // share of the loop spent drawing; the rest holds the result
 
 /**
  * The same price path, twice. Top lane: a normal perp, closed the moment the wick touches its
- * liquidation price. Bottom lane: Turbo, which rides through the wick and settles at expiry.
+ * liquidation price. Bottom lane: Pango, which rides through the wick and settles at expiry.
  * Both lanes are drawn by one clock so they stay in step. `onPhase` reports the story beat:
  * 0 running, 1 wick hits, 2 price recovering, 3 settled.
  */
@@ -79,7 +79,7 @@ export function WickDemo({ onPhase }: { onPhase?: (phase: number) => void }) {
   }, []);
 
   return (
-    <div className="lp-wick" ref={root} data-phase={phase} role="img" aria-label="The same price wick liquidates a normal perp, while the Turbo position stays open and settles in profit at expiry">
+    <div className="lp-wick" ref={root} data-phase={phase} role="img" aria-label="The same price wick liquidates a normal perp, while the Pango position stays open and settles in profit at expiry">
       <div className="lane perp">
         <div className="lane-h">
           <span>Normal perp · 10x</span>
@@ -101,9 +101,9 @@ export function WickDemo({ onPhase }: { onPhase?: (phase: number) => void }) {
           <text className="t note" x="552" y="118" textAnchor="end">Then price recovers without it</text>
         </svg>
       </div>
-      <div className="lane turbo">
+      <div className="lane pango">
         <div className="lane-h">
-          <span>Turbo · 10x</span>
+          <span>Pango · 10x</span>
           <span className={`st ${phase >= 3 ? "win" : phase >= 1 ? "held" : ""}`}>{phase >= 3 ? "Settled in profit" : phase >= 1 ? "Still open" : "Open"}</span>
         </div>
         <svg viewBox="0 0 560 170" aria-hidden="true">

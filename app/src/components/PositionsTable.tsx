@@ -3,7 +3,7 @@ import { durLabel } from "@/lib/durations";
 
 import { useEffect, useState } from "react";
 import { useMarket } from "@/state/market";
-import { useTurbo } from "@/state/turbo";
+import { usePango } from "@/state/pango";
 import { countdown, pct, px, signedUsd, usd } from "@/lib/format";
 import type { Position } from "@/lib/types";
 import { useToast } from "./Toasts";
@@ -43,7 +43,7 @@ export function FloorChip({ p, S }: { p: Position; S: number }) {
 }
 
 export function PositionsTable({ withClose = true }: { withClose?: boolean }) {
-  const { positions, positionValue, closePosition } = useTurbo();
+  const { positions, positionValue, closePosition } = usePango();
   const { assets, now } = useMarket();
   const toast = useToast();
   const [confirm, setConfirm] = useState<string | null>(null);

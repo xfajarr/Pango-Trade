@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { readPangoStorage } from "@/lib/storage";
 import { createPortal } from "react-dom";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { TokenLogo } from "@/components/TokenLogo";
@@ -10,7 +11,7 @@ import { PriceChart, type ChartLevel, type ChartMark } from "@/components/PriceC
 import { Slide } from "@/components/Slide";
 import { useToast } from "@/components/Toasts";
 import { useMarket } from "@/state/market";
-import { fadeTerms, useTurbo } from "@/state/turbo";
+import { fadeTerms, usePango } from "@/state/pango";
 import { YEAR_MS, probAbove, spreadValue, type Asset, type Side } from "@/lib/pricing";
 import { durLabel } from "@/lib/durations";
 import { countdown, num, pct, px, shortAddr, shortDate, signedUsd, usd, utcTime } from "@/lib/format";
@@ -139,7 +140,7 @@ function PositionDetail({ p, line }: { p: BookPosition; line: number }) {
 }
 
 export default function FadePage() {
-  const t = useTurbo();
+  const t = usePango();
   const { assets, now, priceAt } = useMarket();
   const { setVisible } = useWalletModal();
   const toast = useToast();
@@ -159,7 +160,7 @@ export default function FadePage() {
   }, [detailId]);
   useEffect(() => {
     try {
-      const v = localStorage.getItem("turbo:fade-view");
+      const v = readPangoStorage(localStorage, "fade-view");
       if (window.matchMedia("(max-width: 760px)").matches) setView("grid"); // the table doesn't fit a phone
       else if (v === "grid" || v === "list") setView(v);
     } catch {
@@ -169,7 +170,7 @@ export default function FadePage() {
   const pickView = (v: "list" | "grid") => {
     setView(v);
     try {
-      localStorage.setItem("turbo:fade-view", v);
+      localStorage.setItem("pango:fade-view", v);
     } catch {
       /* ignore */
     }

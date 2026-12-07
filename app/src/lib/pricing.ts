@@ -1,4 +1,4 @@
-// Turbo position pricing: a fully collateralized call spread (long) or put spread (short).
+// Pango position pricing: a fully collateralized call spread (long) or put spread (short).
 // Floor = S0(1 - 1/L) for longs, S0(1 + 1/L) for shorts. Cap = S0(1 + k/L) / S0(1 - k/L).
 // Payout at expiry = q * (clamp(S_T, floor, cap) - floor) for longs, mirrored for shorts.
 

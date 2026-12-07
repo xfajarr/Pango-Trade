@@ -1,6 +1,6 @@
 "use client";
 
-// Scenario replay: one scripted trading day played in ~45 seconds, a Turbo position next to the same
+// Scenario replay: one scripted trading day played in ~45 seconds, a Pango position next to the same
 // trade on a regular perp. No wallet needed; prices are simulated around today's SOL price.
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -76,8 +76,8 @@ export default function DemoPage() {
   const u = pathAt(sc, p);
   const S = toPx(u);
   const done = p >= 1;
-  const turboVal = done ? payoutAt("long", q.q, q.floor, q.cap, S) : markValue("long", q.q, q.floor, q.cap, S, (1 - p) * DAY_MS, vol);
-  const turboPnl = turboVal - STAKE;
+  const pangoVal = done ? payoutAt("long", q.q, q.floor, q.cap, S) : markValue("long", q.q, q.floor, q.cap, S, (1 - p) * DAY_MS, vol);
+  const pangoPnl = pangoVal - STAKE;
 
   // the perp twin: same size, liquidated the moment price touches the floor level
   const liqT = useMemo(() => firstCross(sc, -1, "down"), [sc]);
@@ -107,13 +107,13 @@ export default function DemoPage() {
   const events: { t: number; text: string; tone: "mut" | "down" | "acc" | "up" }[] = [
     { t: 0, text: `Opened Long SOL ${lev}× with ${usd(STAKE, 0)} at ${px("SOL", entry)} on both.`, tone: "mut" },
   ];
-  if (liqT !== null) events.push({ t: liqT, text: `Price touched ${px("SOL", q.floor)}. The perp is liquidated: −$100. Turbo is past its floor and still open.`, tone: "down" });
-  if (backT !== null) events.push({ t: backT, text: `Price is back above ${px("SOL", q.floor)}. Turbo is still in the trade; the perp is gone.`, tone: "acc" });
-  if (capT !== null) events.push({ t: capT, text: `Price passed the cap at ${px("SOL", q.cap)}. Turbo’s profit is now at its maximum.`, tone: "up" });
+  if (liqT !== null) events.push({ t: liqT, text: `Price touched ${px("SOL", q.floor)}. The perp is liquidated: −$100. Pango is past its floor and still open.`, tone: "down" });
+  if (backT !== null) events.push({ t: backT, text: `Price is back above ${px("SOL", q.floor)}. Pango is still in the trade; the perp is gone.`, tone: "acc" });
+  if (capT !== null) events.push({ t: capT, text: `Price passed the cap at ${px("SOL", q.cap)}. Pango’s profit is now at its maximum.`, tone: "up" });
   const endS = toPx(pathAt(sc, 1));
   const endPay = payoutAt("long", q.q, q.floor, q.cap, endS);
   const endPerp = liqT !== null ? -STAKE : STAKE * pathAt(sc, 1);
-  events.push({ t: 1, text: `Expiry at ${px("SOL", endS)}. Turbo pays ${usd(endPay)} (${signedUsd(endPay - STAKE)}). Perp: ${signedUsd(endPerp)}.`, tone: endPay >= STAKE ? "up" : "down" });
+  events.push({ t: 1, text: `Expiry at ${px("SOL", endS)}. Pango pays ${usd(endPay)} (${signedUsd(endPay - STAKE)}). Perp: ${signedUsd(endPerp)}.`, tone: endPay >= STAKE ? "up" : "down" });
   const seen = events.filter((e) => p >= e.t);
 
   return (
@@ -122,7 +122,7 @@ export default function DemoPage() {
         <div className="fh">
           <div className="col" style={{ gap: 2 }}>
             <h2>Scenario replay</h2>
-            <span className="muted" style={{ fontSize: 13 }}>One simulated trading day in about 45 seconds. The same Long on Turbo and on a regular perp. No wallet needed.</span>
+            <span className="muted" style={{ fontSize: 13 }}>One simulated trading day in about 45 seconds. The same Long on Pango and on a regular perp. No wallet needed.</span>
           </div>
           <span className="chip mut">Simulated prices</span>
         </div>
@@ -201,16 +201,16 @@ export default function DemoPage() {
           </div>
 
           <div className="frame demo-card" style={{ borderColor: "var(--accent-line)" }}>
-            <div className="row-between"><b>Turbo {lev}×</b>{done ? <span className={`chip ${turboPnl >= 0 ? "up" : "down"}`}>Settled</span> : <FloorChip p={pos} S={S} />}</div>
-            <div className={`demo-pnl ${turboPnl >= 0 ? "up" : "down"}`}>{signedUsd(turboPnl)}</div>
-            <div className="meter-cell"><RangeMeter p={pos} S={S} up={turboPnl >= 0} /><span className="num muted" style={{ fontSize: 13 }}>{done ? `paid ${usd(turboVal)}` : `worth ${usd(turboVal)} now`}</span></div>
+            <div className="row-between"><b>Pango {lev}×</b>{done ? <span className={`chip ${pangoPnl >= 0 ? "up" : "down"}`}>Settled</span> : <FloorChip p={pos} S={S} />}</div>
+            <div className={`demo-pnl ${pangoPnl >= 0 ? "up" : "down"}`}>{signedUsd(pangoPnl)}</div>
+            <div className="meter-cell"><RangeMeter p={pos} S={S} up={pangoPnl >= 0} /><span className="num muted" style={{ fontSize: 13 }}>{done ? `paid ${usd(pangoVal)}` : `worth ${usd(pangoVal)} now`}</span></div>
             <span className="muted" style={{ fontSize: 13 }}>{done ? "Paid on the price at expiry." : "The floor only counts at expiry."}</span>
           </div>
 
           {done && (
             <div className="frame demo-card">
               <b>Result</b>
-              <span style={{ fontSize: 15 }}>Turbo <span className={`num ${turboPnl >= 0 ? "up" : "down"}`}>{signedUsd(turboPnl)}</span> vs perp <span className={`num ${perpPnl >= 0 ? "up" : "down"}`}>{signedUsd(perpPnl)}</span></span>
+              <span style={{ fontSize: 15 }}>Pango <span className={`num ${pangoPnl >= 0 ? "up" : "down"}`}>{signedUsd(pangoPnl)}</span> vs perp <span className={`num ${perpPnl >= 0 ? "up" : "down"}`}>{signedUsd(perpPnl)}</span></span>
               <span className="muted" style={{ fontSize: 13 }}>{sc.expect}</span>
             </div>
           )}

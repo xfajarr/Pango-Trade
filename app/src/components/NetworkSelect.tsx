@@ -9,7 +9,7 @@ export function NetworkSelect() {
       label="Solana network: Devnet"
       trigger={
         <>
-          <Image src="/solana.png" width={16} height={16} alt="" />
+          <Image src="/solana.svg" width={16} height={16} alt="" unoptimized />
           <span>Devnet</span>
         </>
       }

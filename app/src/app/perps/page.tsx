@@ -12,7 +12,7 @@ import { AssetSwitcher } from "@/components/AssetSwitcher";
 import { ArrowIcon, LeverageSlider } from "@/components/LeverageSlider";
 import { useToast } from "@/components/Toasts";
 import { useMarket } from "@/state/market";
-import { MIN_COLLATERAL, useTurbo } from "@/state/turbo";
+import { MIN_COLLATERAL, usePango } from "@/state/pango";
 import { quote, perpLiq, volMarkup, OPEN_FEE, type Asset, type Side } from "@/lib/pricing";
 import { num, pct, px, signedUsd, usd, utcTime } from "@/lib/format";
 import { Slide } from "@/components/Slide";
@@ -37,7 +37,7 @@ function settleAt(now: number, days: number) {
 
 export default function PerpsPage() {
   const { assets, now, coin, source } = useMarket();
-  const { balance, positions, openPosition, owner } = useTurbo();
+  const { balance, positions, openPosition, owner } = usePango();
   const { setVisible } = useWalletModal();
   const toast = useToast();
 
@@ -128,7 +128,7 @@ export default function PerpsPage() {
               <PriceChart asset={asset} granularity={g} price={m.price} levels={levels} />
               {show && (
                 <div className="chart-legend">
-                  <span title="Where a normal perp at this leverage gets liquidated. Turbo ignores it."><i style={{ color: "var(--warn)" }} />Perp liq {px(asset, liq)} ({pct(liq / q.S - 1, 1)})</span>
+                  <span title="Where a normal perp at this leverage gets liquidated. Pango ignores it."><i style={{ color: "var(--warn)" }} />Perp liq {px(asset, liq)} ({pct(liq / q.S - 1, 1)})</span>
                   <span><i style={{ color: "var(--down)" }} />Floor {px(asset, q.floor)} ({pct(q.floor / q.S - 1, 1)})</span>
                   <span><i style={{ color: "var(--up)" }} />Cap {px(asset, q.cap)} ({pct(q.cap / q.S - 1, 1)})</span>
                 </div>
