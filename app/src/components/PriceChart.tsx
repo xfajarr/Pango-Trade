@@ -145,10 +145,10 @@ export function PriceChart({ asset, granularity, levels, marks = [], fit = false
     <>
       <div ref={el} style={{ position: "absolute", inset: 0 }} />
       {candleStatus === "loading" || candleStatus === "unavailable" ? (
-        <p className="sol-live-status" role="status">{candleStatus === "loading" ? "Loading candles..." : "Candle history unavailable. Retrying..."}</p>
-      ) : (
-        <span className="candle-source muted" role="status">Hyperliquid Perp{candleStatus === "delayed" ? " - Delayed" : ""}</span>
-      )}
+        <p className="candle-status" role="status">{candleStatus === "loading" ? "Loading candles..." : "Candle history unavailable. Retrying..."}</p>
+      ) : candleStatus === "delayed" ? (
+        <span className="candle-source muted" role="status">Candles delayed</span>
+      ) : null}
     </>
   );
 }

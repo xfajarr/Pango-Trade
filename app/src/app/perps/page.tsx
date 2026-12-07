@@ -1,5 +1,4 @@
 "use client";
-import dynamic from "next/dynamic";
 import { DURATIONS, durLabel, maxLevFor } from "@/lib/durations";
 
 import { useEffect, useMemo, useState } from "react";
@@ -27,8 +26,6 @@ const TFS = [
   { g: 21600, label: "6h" },
 ];
 
-const SolLiveChart = dynamic(() => import("@/components/SolLiveChart").then((mod) => mod.SolLiveChart), { ssr: false, loading: () => <div className="sol-live-status" role="status">Loading live chart...</div> });
-
 const compact = (n: number) => "$" + new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(n);
 
 const QUICK = [25, 100, 250, 500];
@@ -46,7 +43,7 @@ export default function PerpsPage() {
   const toast = useToast();
 
   const [asset, setAsset] = useState<Asset>("SOL");
-  const [timeframe, setTimeframe] = useState<number | "live">("live");
+  const [timeframe, setTimeframe] = useState(900);
   const [side, setSide] = useState<Side>("long");
   const [lev, setLev] = useState(5);
   const [days, setDays] = useState(1);
@@ -115,13 +112,7 @@ export default function PerpsPage() {
         <div className="col">
           <div className="frame">
             <div className="fh chart-head">
-              <AssetSwitcher
-                value={asset}
-                onChange={(next) => {
-                  setAsset(next);
-                  if (next !== "SOL" && timeframe === "live") setTimeframe(900);
-                }}
-              />
+              <AssetSwitcher value={asset} onChange={setAsset} />
               <div className="mkt-stats">
                 <div className="bigpx">{m.price > 0 ? px(asset, m.price) : <Skel w={90} />}</div>
                 <div className="stat"><span>24h change</span><span className={ch >= 0 ? "up" : "down"}>{m.ready ? pct(ch, 2) : <Skel w={48} />}</span></div>
@@ -132,11 +123,6 @@ export default function PerpsPage() {
                 <div className="stat hide-s"><span>Paper price feed</span><span>{m.ready && quoteSource ? MARKET_SOURCE_LABELS[quoteSource] : m.price > 0 ? "Delayed" : "Connecting"}</span></div>
               </div>
               <Slide className="seg">
-                {asset === "SOL" && (
-                  <button type="button" aria-pressed={timeframe === "live"} onClick={() => setTimeframe("live")}>
-                    Live
-                  </button>
-                )}
                 {TFS.map((t) => (
                   <button key={t.g} type="button" aria-pressed={timeframe === t.g} onClick={() => setTimeframe(t.g)}>
                     {t.label}
@@ -145,19 +131,13 @@ export default function PerpsPage() {
               </Slide>
             </div>
             <div className="chart-box">
-              {timeframe === "live" ? (
-                <SolLiveChart />
-              ) : (
-                <>
-                  <PriceChart asset={asset} granularity={timeframe} levels={levels} />
-                  {show && (
-                    <div className="chart-legend">
-                      <span title="Where a normal perp at this leverage gets liquidated. Pango ignores it."><i style={{ color: "var(--warn)" }} />Perp liq {px(asset, liq)} ({pct(liq / q.S - 1, 1)})</span>
-                      <span><i style={{ color: "var(--down)" }} />Floor {px(asset, q.floor)} ({pct(q.floor / q.S - 1, 1)})</span>
-                      <span><i style={{ color: "var(--up)" }} />Cap {px(asset, q.cap)} ({pct(q.cap / q.S - 1, 1)})</span>
-                    </div>
-                  )}
-                </>
+              <PriceChart asset={asset} granularity={timeframe} levels={levels} />
+              {show && (
+                <div className="chart-legend">
+                  <span title="Where a normal perp at this leverage gets liquidated. Pango ignores it."><i style={{ color: "var(--warn)" }} />Perp liq {px(asset, liq)} ({pct(liq / q.S - 1, 1)})</span>
+                  <span><i style={{ color: "var(--down)" }} />Floor {px(asset, q.floor)} ({pct(q.floor / q.S - 1, 1)})</span>
+                  <span><i style={{ color: "var(--up)" }} />Cap {px(asset, q.cap)} ({pct(q.cap / q.S - 1, 1)})</span>
+                </div>
               )}
             </div>
           </div>

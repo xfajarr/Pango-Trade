@@ -31,9 +31,6 @@ importers:
       lightweight-charts:
         specifier: 5.1.0
         version: 5.1.0
-      liveline:
-        specifier: 0.0.7
-        version: 0.0.7(react@19.1.0)
       next:
         specifier: 15.5.29
         version: 15.5.29(@babel/core@7.29.16)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
@@ -3227,12 +3224,6 @@ packages:
 
   lightweight-charts@5.1.0:
     resolution: {integrity: sha512-jEAYR4ODYeyNZcWUigsoLTl52rbPmgXnvd5FLIv/ZoA/2sSDw63YKnef8n4yhzum7W926yHeFwlm7ididKb7YQ==}
-
-  liveline@0.0.7:
-    resolution: {integrity: sha512-S1Weo1kmefiOCNaW/WFXErqJXlV8A/ldIkIthaOeT57I2ZhqhKLKQDJ1wfabtMSK9vJeU8PeMNHd8Sr8TLByWQ==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      react: '>=18'
 
   locate-path@5.0.0:
     resolution: {integrity: sha512-t7hw9pI+WvuwNJXwk5zVHpyhIqzg2qTlklJOf0mVxGSbe3Fp2VieZcduNYjaLDoy6p9uGpQEGWG87WpMKlNq8g==}
@@ -7301,10 +7292,6 @@ snapshots:
   lightweight-charts@5.1.0:
     dependencies:
       fancy-canvas: 2.1.0
-
-  liveline@0.0.7(react@19.1.0):
-    dependencies:
-      react: 19.1.0
 
   locate-path@5.0.0:
     dependencies:
