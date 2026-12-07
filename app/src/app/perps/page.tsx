@@ -36,7 +36,7 @@ function settleAt(now: number, days: number) {
 }
 
 export default function PerpsPage() {
-  const { assets, now, coin, source } = useMarket();
+  const { assets, now, coin } = useMarket();
   const { balance, positions, openPosition, owner } = usePango();
   const { setVisible } = useWalletModal();
   const toast = useToast();
@@ -86,7 +86,7 @@ export default function PerpsPage() {
 
   let cta = `${side === "long" ? "Long" : "Short"} ${asset} ${lev}x with ${usd(collateral, 0)}`;
   let disabled = false;
-  if (!m.ready) { cta = "Waiting for oracle price…"; disabled = true; }
+  if (!m.ready) { cta = m.price ? "Market price delayed…" : "Waiting for market price…"; disabled = true; }
   else if (!(collateral > 0)) { cta = "Enter an amount"; disabled = true; }
   else if (collateral < MIN_COLLATERAL) { cta = `Minimum ${MIN_COLLATERAL} USDC`; disabled = true; }
   else if (collateral > balance) { cta = "Not enough USDC"; disabled = true; }
@@ -112,20 +112,20 @@ export default function PerpsPage() {
             <div className="fh chart-head">
               <AssetSwitcher value={asset} onChange={setAsset} />
               <div className="mkt-stats">
-                <div className="bigpx">{m.ready ? px(asset, m.price) : <Skel w={90} />}</div>
+                <div className="bigpx">{m.price > 0 ? px(asset, m.price) : <Skel w={90} />}</div>
                 <div className="stat"><span>24h change</span><span className={ch >= 0 ? "up" : "down"}>{m.ready ? pct(ch, 2) : <Skel w={48} />}</span></div>
                 <div className="stat hide-s"><span>24h high</span><span>{c ? px(asset, c.high24h) : <Skel />}</span></div>
                 <div className="stat hide-s"><span>24h low</span><span>{c ? px(asset, c.low24h) : <Skel />}</span></div>
                 <div className="stat hide-s"><span>24h vol</span><span>{c ? compact(c.volume24h) : <Skel />}</span></div>
                 <div className="stat hide-s"><span title="Realized volatility, 7 days">Vol 7d</span><span>{(m.vol * 100).toFixed(0)}%</span></div>
-                <div className="stat hide-s"><span>Oracle</span><span>{source === "offline" || !m.ready ? <Skel w={96} /> : <>{source === "pyth" ? "Pyth" : "Coinbase"} ±{px(asset, m.conf)}</>}</span></div>
+                <div className="stat hide-s"><span>Price feed</span><span>{m.ready ? "CoinGecko" : m.price > 0 ? "Delayed" : "Unavailable"}</span></div>
               </div>
               <Slide className="seg">
                 {TFS.map((t) => <button key={t.g} aria-pressed={g === t.g} onClick={() => setG(t.g)}>{t.label}</button>)}
               </Slide>
             </div>
             <div className="chart-box">
-              <PriceChart asset={asset} granularity={g} price={m.price} levels={levels} />
+              <PriceChart asset={asset} granularity={g} price={m.ready ? m.price : 0} levels={levels} />
               {show && (
                 <div className="chart-legend">
                   <span title="Where a normal perp at this leverage gets liquidated. Pango ignores it."><i style={{ color: "var(--warn)" }} />Perp liq {px(asset, liq)} ({pct(liq / q.S - 1, 1)})</span>

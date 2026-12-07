@@ -82,6 +82,7 @@ export function PositionsTable({ withClose = true }: { withClose?: boolean }) {
         <tbody>
           {positions.map((p) => {
             const m = assets[p.asset];
+            const expired = now >= p.expiry;
             const S = m.ready ? m.price : p.entry;
             const v = positionValue(p);
             const pnl = v - p.collateral;
@@ -125,7 +126,8 @@ export function PositionsTable({ withClose = true }: { withClose?: boolean }) {
                   <td className="r pc-act">
                     <button
                       className={`btn close-btn ${confirm === p.id ? "confirm" : ""}`}
-                      title={`Close now for ${usd(v)}`}
+                      disabled={expired || !m.ready}
+                      title={expired ? "Waiting for settlement" : m.ready ? `Close now for ${usd(v)}` : "Waiting for a fresh market price"}
                       onClick={() => {
                         if (confirm !== p.id) return setConfirm(p.id);
                         const got = closePosition(p.id);
@@ -142,7 +144,7 @@ export function PositionsTable({ withClose = true }: { withClose?: boolean }) {
                         }
                       }}
                     >
-                      {confirm === p.id ? `Get ${usd(v)}` : "Close"}
+                      {expired ? "Settling..." : confirm === p.id && m.ready ? `Get ${usd(v)}` : "Close"}
                     </button>
                   </td>
                 )}

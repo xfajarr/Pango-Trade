@@ -8,6 +8,7 @@ import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { useMarket } from "@/state/market";
 import { usePango } from "@/state/pango";
 import { num, pct, shortAddr } from "@/lib/format";
+import { MARKET_COIN_IDS, MARKET_SYMBOLS, isFreshMarketPrice } from "@/lib/marketPrices";
 import { useWalletSession } from "@/lib/useWalletSession";
 import { useToast } from "./Toasts";
 import { TokenLogo } from "./TokenLogo";
@@ -40,17 +41,22 @@ function coinPrice(p: number) {
 }
 
 function Marquee() {
-  const { coins, assets } = useMarket();
-  if (!coins.length) return <div className="marquee" />;
-  // live oracle price wins for the two perp assets
-  const items = coins.map((c) => (c.symbol === "SOL" || c.symbol === "BTC") && assets[c.symbol].ready ? { ...c, price: assets[c.symbol].price } : c);
+  const { quotes, coins, now } = useMarket();
+  const liveRows = MARKET_SYMBOLS.map((symbol) => {
+    const id = MARKET_COIN_IDS[symbol];
+    const coin = coins.find((c) => c.id === id);
+    const quote = quotes[symbol];
+    return { id, symbol, price: quote?.price, stale: !!quote && !isFreshMarketPrice(quote.publishTime, now), change24h: coin?.change24h, image: coin?.image };
+  });
+  const extras = coins.filter((c) => !liveRows.some((r) => r.id === c.id)).map((c) => ({ ...c, stale: false }));
+  const items = [...liveRows, ...extras];
   const row = (dup: boolean) =>
     items.map((c) => (
       <div className="mq" key={(dup ? "b" : "a") + c.id} aria-hidden={dup || undefined}>
-        <TokenLogo src={c.image} size={14} alt={dup ? "" : c.name} />
+        <TokenLogo src={c.image} size={14} alt={dup ? "" : c.id} />
         <span className="sym">{c.symbol}</span>
-        <span className="num">{coinPrice(c.price)}</span>
-        <span className={`num ${c.change24h < 0 ? "down" : "up"}`}>{pct(c.change24h, 2)}</span>
+        {c.price === undefined ? <span className="num muted">Unavailable</span> : <span className="num">{coinPrice(c.price)}{c.stale && <span className="muted"> Delayed</span>}</span>}
+        {c.change24h !== undefined && <span className={`num ${c.change24h < 0 ? "down" : "up"}`}>{pct(c.change24h, 2)}</span>}
       </div>
     ));
   return (

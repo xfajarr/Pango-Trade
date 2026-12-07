@@ -31,7 +31,7 @@ pnpm install
 pnpm --filter app dev
 ```
 
-Open http://localhost:3000 and connect a devnet wallet (Phantom, Solflare or Backpack). Existing frontend environment configuration, including the optional Pyth-backed price path, still lives in `app/.env.example`.
+Open http://localhost:3000 and connect a devnet wallet (Phantom, Solflare or Backpack). Set `COINGECKO_PRO_API_KEY` in gitignored `app/.env.local` and restart the dev server for live market prices (see `app/.env.example`); check `curl -fsS http://localhost:3000/api/prices`.
 
 ## Run the API
 
@@ -94,8 +94,9 @@ When the frontend or worker is ready to consume the SDK, add `"@pango/sdk": "wor
 
 ## Data sources
 
-- `/api/prices`, `/api/candles`: live SOL/BTC prices and OHLC (Pyth when `PYTH_API_KEY` is configured, Coinbase otherwise).
-- `/api/coins`: header marquee prices, 24h stats and token logos from CoinGecko (cached 60s).
+- `/api/prices`: BTC/ETH/SOL snapshots from CoinGecko Analyst (`/simple/price`, batched once per 30s per server process, keyed by the upstream `last_updated_at`; a quote is fresh for 90s). Without `COINGECKO_PRO_API_KEY` the route returns 503 and the UI shows prices as unavailable. ETH is display-only; SOL/BTC drive the perp assets.
+- `/api/candles`: OHLC history from Coinbase.
+- `/api/coins`: 24h stats and token logos from the CoinGecko demo tier (cached 60s), independent of the price feed.
 - `/api/events`, `/api/leaderboard`, `/api/activity`: every open, close, settle and bet from connected wallets is appended to `app/.data/events.jsonl`; the leaderboard, live trades and open interest are computed from it. No seeded or example rows. This file store is the stand-in for the Helius indexer that will read the Anchor program.
 
 ## What is still paper

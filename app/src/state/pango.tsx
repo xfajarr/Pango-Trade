@@ -133,6 +133,10 @@ export function PangoProvider({ children }: { children: React.ReactNode }) {
         }
         const worst = p.side === "long" ? Math.min(p.worst ?? a.price, a.price) : Math.max(p.worst ?? a.price, a.price);
         if (now >= p.expiry) {
+          if (a.publishTime < p.expiry) {
+            positions.push(p);
+            continue;
+          }
           const pay = payoutAt(p.side, p.q, p.floor, p.cap, a.price);
           const crossed = p.side === "long" ? worst < p.floor : worst > p.floor;
           const above = p.side === "long" ? a.price > p.floor : a.price < p.floor;
@@ -152,7 +156,7 @@ export function PangoProvider({ children }: { children: React.ReactNode }) {
       const fills: Fill[] = [];
       for (const f of prev.fills) {
         const a = assets[f.asset];
-        if (!a.ready || now < f.expiry) {
+        if (!a.ready || now < f.expiry || a.publishTime < f.expiry) {
           fills.push(f);
           continue;
         }
@@ -172,7 +176,7 @@ export function PangoProvider({ children }: { children: React.ReactNode }) {
 
   const openPosition: PangoCtx["openPosition"] = ({ asset, side, lev, days, collateral }) => {
     const a = assets[asset];
-    if (!a.ready) return "Waiting for the oracle price";
+    if (!a.ready) return "Waiting for a fresh market price";
     if (collateral < MIN_COLLATERAL) return `Minimum ${MIN_COLLATERAL} USDC`;
     if (collateral > s.balance) return "Not enough USDC";
     const q = quote(side, a.price, lev, days, collateral, a.vol);
@@ -185,7 +189,7 @@ export function PangoProvider({ children }: { children: React.ReactNode }) {
 
   const closePosition: PangoCtx["closePosition"] = (id) => {
     const p = s.positions.find((x) => x.id === id);
-    if (!p) return null;
+    if (!p || Date.now() >= p.expiry || !assets[p.asset].ready) return null;
     const v = positionValue(p);
     report({ type: "close", id: p.id, asset: p.asset, side: p.side, lev: p.lev, days: p.days, collateral: p.collateral, pnl: v - p.collateral });
     setS((prev) => ({
@@ -206,7 +210,7 @@ export function PangoProvider({ children }: { children: React.ReactNode }) {
     if (frac > 1 - p.filled + 1e-9) return "Only part of this position is left";
     if (p.expiry - Date.now() < 60e3) return "Settles in under a minute";
     const a = assets[p.asset];
-    if (!a.ready) return "Waiting for the oracle price";
+    if (!a.ready) return "Waiting for a fresh market price";
     const t = fadeTerms(p, frac, a.price, a.vol, Date.now());
     if (t.stake > s.balance) return "Not enough USDC";
     const f: Fill = {

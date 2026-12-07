@@ -1,14 +1,14 @@
 import type { Asset, Side } from "./pricing";
+import type { MarketSymbol } from "./marketPrices";
 
 export interface PriceSnapshot {
   price: number;
-  conf: number;
-  publishTime: number;
+  publishTime: number; // UNIX milliseconds from the upstream feed
 }
 
 export interface PricesResponse {
-  source: "pyth" | "coinbase";
-  prices: Partial<Record<Asset, PriceSnapshot>>;
+  source: "coingecko";
+  prices: Partial<Record<MarketSymbol, PriceSnapshot>>;
 }
 
 export interface Candle {
