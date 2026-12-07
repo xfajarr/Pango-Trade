@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+.claude/settings.local.json
+/target/
+/.anchor/
+/test-ledger/
+**/dist/
+/packages/sdk/src/generated/
+**/*.keypair.json
+**/keypair*.json
+.env
+.env.*
+!.env.example
