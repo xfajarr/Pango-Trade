@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { useRef, useState } from "react";
+import { useWallet } from "@solana/wallet-adapter-react";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
-import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { useMarket } from "@/state/market";
 import { useTurbo } from "@/state/turbo";
 import { num, pct, shortAddr } from "@/lib/format";
@@ -14,6 +13,8 @@ import { useToast } from "./Toasts";
 import { TokenLogo } from "./TokenLogo";
 import { DotGlow } from "./DotGlow";
 import { Slide } from "@/components/Slide";
+import { NetworkSelect } from "./NetworkSelect";
+import { WalletBalances } from "./WalletBalances";
 
 /** Bottom tab bar icons for phones (18px line icons, currentColor). */
 const TAB_ICONS: Record<string, React.ReactNode> = {
@@ -64,11 +65,9 @@ const WALLET_ACTION_LABELS = { challenge: "Preparing sign-in...", signature: "Ch
 function WalletButton() {
   const { publicKey, connecting } = useWallet();
   const { setVisible } = useWalletModal();
-  const { connection } = useConnection();
-  const { balance, demo } = useTurbo();
+  const { demo } = useTurbo();
   const toast = useToast();
   const auth = useWalletSession();
-  const [sol, setSol] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
   const addressButton = useRef<HTMLButtonElement>(null);
   const status = auth.action ? WALLET_ACTION_LABELS[auth.action] : null;
@@ -80,19 +79,9 @@ function WalletButton() {
     void action().catch((error: unknown) => toast("Pango account", error instanceof Error ? error.message : "Try again.", "down"));
   }
 
-  useEffect(() => {
-    if (!publicKey) return setSol(null);
-    let alive = true;
-    connection.getBalance(publicKey).then((l) => alive && setSol(l / LAMPORTS_PER_SOL)).catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [publicKey, connection]);
-
   if (!publicKey && demo)
     return (
       <div className="wallet">
-        <span className="bal num">{num(balance)} USDC</span>
         <span className="addr num" title="Dev demo mode: trades stay local and are not ranked">Demo wallet</span>
         {signOutButton}
       </div>
@@ -110,8 +99,6 @@ function WalletButton() {
 
   return (
     <div className="wallet" style={{ position: "relative" }}>
-      <span className="bal num">{num(balance)} USDC</span>
-      {sol !== null && <span className="bal num dim">{num(sol, 2)} SOL</span>}
       <span className="wallet-sr-status" role="status">{status}</span>
       <button className="addr num" ref={addressButton} title={publicKey.toBase58()} onClick={() => setMenu((m) => !m)} aria-expanded={menu}>{status ?? shortAddr(publicKey.toBase58())}</button>
       {menu && (
@@ -139,7 +126,6 @@ function WalletButton() {
 
 export function TopBar() {
   const path = usePathname();
-  const { source } = useMarket();
   return (
     <>
     <header className="top">
@@ -156,10 +142,8 @@ export function TopBar() {
             ))}
           </Slide>
           <div className="top-right">
-            <span className="pill net" title={source === "pyth" ? "Oracle prices from Pyth" : source === "coinbase" ? "Pyth API key not set: display prices from Coinbase" : "Price feed unreachable"}>
-              <span className={`dot ${source === "pyth" ? "" : source === "coinbase" ? "warn" : "off"}`} />
-              Devnet
-            </span>
+            <NetworkSelect />
+            <WalletBalances />
             <WalletButton />
           </div>
         </div>

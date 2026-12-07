@@ -62,7 +62,7 @@ button:disabled { cursor: not-allowed; }
 .pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--line2); border-radius: 999px; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--up); }
 .dot.warn { background: #f5b94a; } .dot.off { background: var(--down); }
-.wallet { display: flex; align-items: center; gap: 12px; padding: 5px 5px 5px 14px; border: 1px solid var(--line2); border-radius: 12px; background: var(--s1); font-size: 14px; }
+.wallet { display: flex; align-items: center; gap: 12px; padding: 5px; border: 1px solid var(--line2); border-radius: 12px; background: var(--s1); font-size: 14px; }
 .wallet .addr { padding: 7px 11px; border-radius: 8px; background: var(--s3); font-size: 13px; color: var(--fg2); }
 .wallet .addr:hover { background: var(--line2); }
 .menu { position: absolute; right: 0; top: calc(100% + 8px); padding: 6px; display: grid; gap: 4px; min-width: 180px; z-index: 30; background: var(--s1); border: 1px solid var(--line2); border-radius: 12px; }
@@ -70,6 +70,29 @@ button:disabled { cursor: not-allowed; }
 .menu button:hover { background: var(--s3); }
 .menu p { margin: 0; padding: 6px 12px; color: var(--fg2); font-size: 13px; }
 .wallet-sr-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.header-disclosure { position: relative; }
+.header-disclosure-trigger { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 12px; background: var(--s1); white-space: nowrap; color: var(--fg2); font-size: 13px; }
+.header-disclosure-trigger:hover { background: var(--s3); }
+.header-disclosure-panel { position: absolute; right: 0; top: calc(100% + 8px); width: min(240px, calc(100vw - 16px)); padding: 6px; z-index: 31; background: var(--s1); border: 1px solid var(--line2); border-radius: 12px; display: grid; gap: 2px; }
+.header-disclosure-panel[hidden] { display: none; }
+.header-disclosure-heading { margin: 0; padding: 8px 12px 4px; color: var(--fg2); font-size: 13px; font-weight: 600; }
+.header-disclosure-caption, .header-option-symbol { color: var(--muted); font-weight: 400; }
+.header-disclosure-note { margin: 0; padding: 6px 12px 10px; color: var(--muted); font-size: 13px; }
+.header-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 8px; font-size: 14px; }
+.header-option-token { display: inline-flex; align-items: center; gap: 8px; }
+.header-option-active { color: var(--accent); font-size: 12px; }
+.header-option-disabled { color: var(--muted); }
+.header-option-badge { color: var(--muted); font-size: 12px; border: 1px solid var(--line2); border-radius: 999px; padding: 2px 8px; }
+.header-option-amount { margin-left: auto; min-width: 0; text-align: right; overflow-wrap: anywhere; color: var(--fg2); }
+.header-option-refresh { margin: 4px; padding: 8px 12px; border-radius: 8px; background: var(--s3); font-size: 13px; }
+.header-option-refresh:hover { background: var(--line2); }
+.header-option-refresh:disabled { color: var(--muted); background: transparent; }
+.header-balance-icons { display: inline-flex; align-items: center; }
+.header-balance-icons img + img { margin-left: -5px; }
+.header-balance-amounts { display: inline-flex; gap: 8px; }
+.header-balance-icons.is-compact { display: none; }
+.header-balance-preview { display: inline-flex; align-items: center; gap: 4px; }
+.header-balance-amount { max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
 
 /* marquee */
 .marquee { border-bottom: 1px solid var(--line); overflow: hidden; position: relative; height: 30px; background: var(--bg); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
@@ -292,16 +315,20 @@ tr.me td { background: var(--accent-soft); }
 }
 @media (max-width: 760px) {
   .top .nav { display: none; }
-  .top-right .pill.net { display: none; }
+  .top-right { position: relative; gap: 6px; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
   .top-in { gap: 12px; min-height: 60px; }
+  .header-disclosure { position: static; }
+  .header-balance-amounts { display: none; }
+  .header-balance-icons.is-compact { display: inline-flex; }
   .soon { grid-template-columns: minmax(0, 1fr); }
   .chart-box { height: 280px; }
   .podium { padding: 20px 10px 0; gap: 8px; }
-  .wallet .bal { display: none; }
   .bigpx { font-size: 24px; }
   .mkt-bar { gap: 16px; }
 }
 @media (max-width: 440px) {
+  .header-disclosure-trigger { padding: 0 8px; }
+  .wallet { gap: 6px; }
   .tiles { grid-template-columns: minmax(0, 1fr); }
   .hide-s { display: none; }
 }

@@ -72,6 +72,8 @@ If you used the `API_HOST_PORT` override above, change the URL accordingly (for 
 
 Open http://localhost:3000/perps?demo=0 (the API only accepts this Origin), click **Connect wallet** and choose a wallet. Approve the connection if your wallet asks, then sign the SIWS message when prompted. If you decline, you can retry from the wallet menu. Refreshing or auto-reconnecting never requests a signature. **Sign out** clears the session. Disconnect also revokes the Pango session before disconnecting the wallet. Sign-in only proves wallet ownership — no transaction is sent and no RPC call is required. User profiles store only an ID, wallet address and timestamps; session tokens are hashed.
 
+The header shows the connected wallet's Devnet SOL and devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) balances; the SOL/USDC icons are vendored from the Solana token-list registry under `app/public/`.
+
 `PANGO_API_ORIGIN` is server-only and never shipped to the browser. In deployments set it to the API origin and set `AUTH_ORIGIN` on the API to the app's HTTPS origin (the API rejects non-localhost HTTP origins). Do not share sessions between preview and production.
 
 The host `pnpm dev:api` still works for a health-check-only API, or for auth if `DATABASE_URL` and `AUTH_ORIGIN` are set and `pnpm --filter @pango/api db:migrate` has run against that database. API integration tests run against a dedicated disposable database via `TEST_DATABASE_URL`; test schemas are left in that database. Never reset a shared database to make a migration pass.
