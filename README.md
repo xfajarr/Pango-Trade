@@ -46,6 +46,38 @@ curl http://localhost:3001/health
 # {"status":"ok"}
 ```
 
+## Wallet sign-in (SIWS)
+
+The API can authenticate a wallet with Sign In With Solana. The browser talks to the API through a same-origin Next.js rewrite for `/api/auth/*`, so cookies stay first-party.
+
+Local backend with Docker Compose (OrbStack or Docker Desktop):
+
+```bash
+docker compose -p pango-siws up -d --build
+```
+
+This starts Postgres and the API on `127.0.0.1:3001` by default. If port 3001 is already taken on the host, publish another port instead:
+
+```bash
+API_HOST_PORT=4301 docker compose -p pango-siws up -d
+```
+
+Then run the frontend on the host with the API origin pointed at the published port:
+
+```bash
+PANGO_API_ORIGIN=http://127.0.0.1:3001 pnpm --filter app dev --port 3000
+```
+
+If you used the `API_HOST_PORT` override above, change the URL accordingly (for example `http://127.0.0.1:4301`).
+
+Open exactly `http://localhost:3000` (the API only accepts this Origin), connect a wallet, open the wallet menu and choose **Sign in to Pango**. **Sign out** clears the session. Sign-in only proves wallet ownership — no transaction is sent and no RPC call is required. User profiles store only an ID, wallet address and timestamps; session tokens are hashed.
+
+`PANGO_API_ORIGIN` is server-only and never shipped to the browser. In deployments set it to the API origin and set `AUTH_ORIGIN` on the API to the app's HTTPS origin (the API rejects non-localhost HTTP origins). Do not share sessions between preview and production.
+
+The host `pnpm dev:api` still works for a health-check-only API, or for auth if `DATABASE_URL`, `AUTH_ORIGIN` and the migration are configured manually. API integration tests run against a dedicated disposable database via `TEST_DATABASE_URL`; test schemas are left in that database.
+
+For maintainers: `apps/api/src/app.ts` only composes the app (`/health`, the `/api/auth` mount and shared JSON errors). Auth lives under `apps/api/src/auth/`: `routes.ts` (HTTP handlers and cookies), `proof.ts` (SIWS message, token and body validation), `store.ts` (all SQL, transactions and rate limits) and `config.ts` (env normalizers).
+
 ## Build the program and SDK
 
 ```bash

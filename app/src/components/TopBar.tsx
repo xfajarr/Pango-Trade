@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { useMarket } from "@/state/market";
 import { useTurbo } from "@/state/turbo";
 import { num, pct, shortAddr } from "@/lib/format";
+import { useWalletSession } from "@/lib/useWalletSession";
+import { useToast } from "./Toasts";
 import { TokenLogo } from "./TokenLogo";
 import { DotGlow } from "./DotGlow";
 import { Slide } from "@/components/Slide";
@@ -62,8 +64,18 @@ function WalletButton() {
   const { setVisible } = useWalletModal();
   const { connection } = useConnection();
   const { balance, demo } = useTurbo();
+  const toast = useToast();
+  const auth = useWalletSession();
   const [sol, setSol] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
+  const addressButton = useRef<HTMLButtonElement>(null);
+  const signOutButton = auth.hasSession && (
+    <button className="btn" disabled={auth.pending} onClick={() => runAuth(auth.signOut)}>Sign out</button>
+  );
+
+  function runAuth(action: () => Promise<void>) {
+    void action().catch((error: unknown) => toast("Pango account", error instanceof Error ? error.message : "Try again.", "down"));
+  }
 
   useEffect(() => {
     if (!publicKey) return setSol(null);
@@ -79,23 +91,40 @@ function WalletButton() {
       <div className="wallet">
         <span className="bal num">{num(balance)} USDC</span>
         <span className="addr num" title="Dev demo mode: trades stay local and are not ranked">Demo wallet</span>
+        {signOutButton}
       </div>
     );
 
   if (!publicKey)
     return (
-      <button className="btn connect-btn" style={{ height: 42, padding: "0 18px" }} onClick={() => setVisible(true)} disabled={connecting}>
-        {connecting ? "Connecting…" : "Connect wallet"}
-      </button>
+      <div className="wallet">
+        <button className="btn connect-btn" style={{ height: 42, padding: "0 18px" }} onClick={() => setVisible(true)} disabled={connecting}>
+          {connecting ? "Connecting…" : "Connect wallet"}
+        </button>
+        {signOutButton}
+      </div>
     );
 
   return (
     <div className="wallet" style={{ position: "relative" }}>
       <span className="bal num">{num(balance)} USDC</span>
       {sol !== null && <span className="bal num dim">{num(sol, 2)} SOL</span>}
-      <button className="addr num" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>{shortAddr(publicKey.toBase58())}</button>
+      <button className="addr num" ref={addressButton} onClick={() => setMenu((m) => !m)} aria-expanded={menu}>{shortAddr(publicKey.toBase58())}</button>
       {menu && (
-        <div className="menu">
+        <div className="menu" onKeyDown={(e) => { if (e.key === "Escape") { setMenu(false); addressButton.current?.focus(); } }}>
+          {auth.checking ? <p role="status">Checking session...</p> : (
+            <>
+              {auth.signedIn && <p role="status">Signed in to Pango</p>}
+              {auth.restoreError && <p role="status">Could not restore your session.</p>}
+              {!auth.signedIn && (
+                <button disabled={auth.pending} onClick={() => runAuth(auth.signIn)}>Sign in to Pango</button>
+              )}
+              {auth.hasSession && (
+                <button disabled={auth.pending} onClick={() => runAuth(auth.signOut)}>Sign out{auth.signedIn ? "" : " of previous wallet"}</button>
+              )}
+              {auth.pending && <p role="status">Working...</p>}
+            </>
+          )}
           <button onClick={() => { navigator.clipboard?.writeText(publicKey.toBase58()).catch(() => {}); setMenu(false); }}>Copy address</button>
           <button onClick={() => { setVisible(true); setMenu(false); }}>Change wallet</button>
           <button onClick={() => { disconnect(); setMenu(false); }}>Disconnect</button>

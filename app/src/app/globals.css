@@ -68,6 +68,7 @@ button:disabled { cursor: not-allowed; }
 .menu { position: absolute; right: 0; top: calc(100% + 8px); padding: 6px; display: grid; gap: 4px; min-width: 180px; z-index: 30; background: var(--s1); border: 1px solid var(--line2); border-radius: 12px; }
 .menu button { text-align: left; padding: 9px 12px; border-radius: 8px; font-size: 14px; }
 .menu button:hover { background: var(--s3); }
+.menu p { margin: 0; padding: 6px 12px; color: var(--fg2); font-size: 13px; }
 
 /* marquee */
 .marquee { border-bottom: 1px solid var(--line); overflow: hidden; position: relative; height: 30px; background: var(--bg); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
