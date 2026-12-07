@@ -1,0 +1,14 @@
+.git
+.claude
+**/node_modules
+target
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+apps/api/tests
+docs
+app/src
+app/public
+programs
+packages/sdk/src
