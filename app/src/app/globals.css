@@ -69,6 +69,7 @@ button:disabled { cursor: not-allowed; }
 .menu button { text-align: left; padding: 9px 12px; border-radius: 8px; font-size: 14px; }
 .menu button:hover { background: var(--s3); }
 .menu p { margin: 0; padding: 6px 12px; color: var(--fg2); font-size: 13px; }
+.wallet-sr-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 /* marquee */
 .marquee { border-bottom: 1px solid var(--line); overflow: hidden; position: relative; height: 30px; background: var(--bg); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }

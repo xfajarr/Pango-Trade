@@ -70,7 +70,7 @@ PANGO_API_ORIGIN=http://127.0.0.1:3001 pnpm --filter app dev --port 3000
 
 If you used the `API_HOST_PORT` override above, change the URL accordingly (for example `http://127.0.0.1:4301`).
 
-Open http://localhost:3000/perps?demo=0 (the API only accepts this Origin), click **Connect wallet** and choose a wallet. Approve the connection if your wallet asks, then sign the SIWS message when prompted. If you decline, you can retry from the wallet menu. Refreshing or auto-reconnecting never requests a signature. **Sign out** clears the session. Sign-in only proves wallet ownership — no transaction is sent and no RPC call is required. User profiles store only an ID, wallet address and timestamps; session tokens are hashed.
+Open http://localhost:3000/perps?demo=0 (the API only accepts this Origin), click **Connect wallet** and choose a wallet. Approve the connection if your wallet asks, then sign the SIWS message when prompted. If you decline, you can retry from the wallet menu. Refreshing or auto-reconnecting never requests a signature. **Sign out** clears the session. Disconnect also revokes the Pango session before disconnecting the wallet. Sign-in only proves wallet ownership — no transaction is sent and no RPC call is required. User profiles store only an ID, wallet address and timestamps; session tokens are hashed.
 
 `PANGO_API_ORIGIN` is server-only and never shipped to the browser. In deployments set it to the API origin and set `AUTH_ORIGIN` on the API to the app's HTTPS origin (the API rejects non-localhost HTTP origins). Do not share sessions between preview and production.
 

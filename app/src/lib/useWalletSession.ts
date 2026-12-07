@@ -8,6 +8,7 @@ import { useWalletSelection } from "@/components/WalletConnectModal";
 import { useToast } from "@/components/Toasts";
 
 type User = { id: string; walletAddress: string; createdAt: string; lastLoginAt: string };
+type WalletAction = "challenge" | "signature" | "verify" | "signOut" | "disconnect";
 type Challenge = { challengeId: string; input: SolanaSignInInput & { domain: string; address: string } };
 
 async function authRequest(path: string, init?: RequestInit) {
@@ -31,7 +32,7 @@ function base64(bytes: Uint8Array) {
 }
 
 export function useWalletSession() {
-  const { wallet, connected, publicKey, signIn: walletSignIn, signMessage } = useWallet();
+  const { wallet, connected, publicKey, signIn: walletSignIn, signMessage, disconnect: walletDisconnect } = useWallet();
   const toast = useToast();
   const selection = useWalletSelection();
   const selectedWallet = selection?.selectedWallet;
@@ -40,7 +41,8 @@ export function useWalletSession() {
   const currentAddress = useRef(address);
   const [sessionUser, setSessionUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(true);
-  const [pending, setPending] = useState(false);
+  const [action, setAction] = useState<WalletAction | null>(null);
+  const pending = action !== null;
   const [restoreError, setRestoreError] = useState(false);
   const signedIn = sessionUser !== null && sessionUser.walletAddress === address;
   useLayoutEffect(() => { currentAddress.current = address; }, [address]);
@@ -75,19 +77,21 @@ export function useWalletSession() {
           return { signedMessage, signature: await signMessage(signedMessage) };
         });
     if (!sign) throw new Error("This wallet does not support signing messages.");
-    setPending(true);
+    setAction("challenge");
     try {
       const { challengeId, input } = await readJson<Challenge>(await authRequest("challenge", postJson({ walletAddress: address })), "Could not start sign-in.");
       if (input.address !== address || currentAddress.current !== address) throw new Error("Wallet changed. Try signing in again.");
+      setAction("signature");
       const { signedMessage, signature } = await sign(input);
       if (currentAddress.current !== address) throw new Error("Wallet changed. Try signing in again.");
+      setAction("verify");
       const { user } = await readJson<{ user: User }>(await authRequest("verify", postJson({
         challengeId, walletAddress: address, signedMessage: base64(signedMessage), signature: base64(signature),
       })), "Could not verify your signature.");
       setSessionUser(user);
       setRestoreError(false);
     } finally {
-      setPending(false);
+      setAction(null);
     }
   }, [address, checking, pending, signedIn, walletSignIn, signMessage]);
 
@@ -103,23 +107,29 @@ export function useWalletSession() {
     ));
   }, [checking, connected, consumeSelection, pending, publicKey, restoreError, selectedWallet, signIn, signedIn, toast, wallet]);
 
-  async function signOut() {
-    if (!sessionUser || checking || pending) return;
-    setPending(true);
+  async function endSession(disconnectWallet: boolean) {
+    if (checking || pending) return;
+    setAction("signOut");
     try {
       const res = await authRequest("logout", { method: "POST" });
-      if (!res.ok) await readJson(res, "Could not sign out.");
-      if (res.status !== 204) throw new Error("Could not sign out.");
+      if (!res.ok) await readJson(res, "Could not sign out. Try again.");
+      if (res.status !== 204) throw new Error("Could not sign out. Try again.");
       setSessionUser(null);
       setRestoreError(false);
+      if (disconnectWallet) {
+        setAction("disconnect");
+        await walletDisconnect();
+      }
     } finally {
-      setPending(false);
+      setAction(null);
     }
   }
 
   return {
     signedIn,
     hasSession: !!sessionUser,
-    checking, pending, restoreError, signIn, signOut,
+    checking, pending, action, restoreError, signIn,
+    signOut: () => endSession(false),
+    disconnect: () => endSession(true),
   };
 }

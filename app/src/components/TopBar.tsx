@@ -59,8 +59,10 @@ function Marquee() {
   );
 }
 
+const WALLET_ACTION_LABELS = { challenge: "Preparing sign-in...", signature: "Check your wallet", verify: "Verifying...", signOut: "Signing out...", disconnect: "Disconnecting..." } as const;
+
 function WalletButton() {
-  const { publicKey, disconnect, connecting } = useWallet();
+  const { publicKey, connecting } = useWallet();
   const { setVisible } = useWalletModal();
   const { connection } = useConnection();
   const { balance, demo } = useTurbo();
@@ -69,8 +71,9 @@ function WalletButton() {
   const [sol, setSol] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
   const addressButton = useRef<HTMLButtonElement>(null);
+  const status = auth.action ? WALLET_ACTION_LABELS[auth.action] : null;
   const signOutButton = auth.hasSession && (
-    <button className="btn" disabled={auth.pending} onClick={() => runAuth(auth.signOut)}>Sign out</button>
+    <button className="btn" disabled={auth.pending || auth.checking} onClick={() => runAuth(auth.signOut)}>Sign out</button>
   );
 
   function runAuth(action: () => Promise<void>) {
@@ -98,7 +101,7 @@ function WalletButton() {
   if (!publicKey)
     return (
       <div className="wallet">
-        <button className="btn connect-btn" style={{ height: 42, padding: "0 18px" }} onClick={() => setVisible(true)} disabled={connecting}>
+        <button className="btn connect-btn" style={{ height: 42, padding: "0 18px" }} onClick={() => setVisible(true)} disabled={connecting || auth.pending}>
           {connecting ? "Connecting…" : "Connect wallet"}
         </button>
         {signOutButton}
@@ -109,7 +112,8 @@ function WalletButton() {
     <div className="wallet" style={{ position: "relative" }}>
       <span className="bal num">{num(balance)} USDC</span>
       {sol !== null && <span className="bal num dim">{num(sol, 2)} SOL</span>}
-      <button className="addr num" ref={addressButton} onClick={() => setMenu((m) => !m)} aria-expanded={menu}>{shortAddr(publicKey.toBase58())}</button>
+      <span className="wallet-sr-status" role="status">{status}</span>
+      <button className="addr num" ref={addressButton} title={publicKey.toBase58()} onClick={() => setMenu((m) => !m)} aria-expanded={menu}>{status ?? shortAddr(publicKey.toBase58())}</button>
       {menu && (
         <div className="menu" onKeyDown={(e) => { if (e.key === "Escape") { setMenu(false); addressButton.current?.focus(); } }}>
           {auth.checking ? <p role="status">Checking session...</p> : (
@@ -120,14 +124,13 @@ function WalletButton() {
                 <button onClick={() => runAuth(auth.signIn)}>Sign in to Pango</button>
               )}
               {auth.hasSession && (
-                <button disabled={auth.pending} onClick={() => runAuth(auth.signOut)}>Sign out{auth.signedIn ? "" : " of previous wallet"}</button>
+                <button disabled={auth.pending || auth.checking} onClick={() => runAuth(auth.signOut)}>Sign out{auth.signedIn ? "" : " of previous wallet"}</button>
               )}
-              {auth.pending && <p role="status">Working...</p>}
             </>
           )}
           <button onClick={() => { navigator.clipboard?.writeText(publicKey.toBase58()).catch(() => {}); setMenu(false); }}>Copy address</button>
-          <button onClick={() => { setVisible(true); setMenu(false); }}>Change wallet</button>
-          <button onClick={() => { disconnect(); setMenu(false); }}>Disconnect</button>
+          <button disabled={auth.pending || auth.checking} onClick={() => { setVisible(true); setMenu(false); }}>Change wallet</button>
+          <button disabled={auth.pending || auth.checking} onClick={() => { setMenu(false); runAuth(auth.disconnect); }}>Disconnect</button>
         </div>
       )}
     </div>
