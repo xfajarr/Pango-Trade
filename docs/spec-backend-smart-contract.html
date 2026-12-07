@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Pango — Spec &amp; Implementation Plan: Smart Contract, Hedge, dan Backend</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,200..900&display=swap" rel="stylesheet">
+<style>:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --s1: #060607;
+  --s2: #0d0e10;
+  --s3: #16171a;
+  --line: #1b1c20;
+  --line2: #2a2c31;
+  --fg: #f4f4f6;
+  --fg2: #d8dbe0;
+  --muted: #8a8f98;
+  --dim: #5e626b;
+  --accent: #ff6b13;
+  --accent-soft: rgba(255, 107, 19, 0.1);
+  --accent-line: rgba(255, 107, 19, 0.4);
+  --up: #34d399;
+  --down: #f8607a;
+  --warn: #f5b94a;
+  --frame: 16px;
+  --ctl: 10px;
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-num: "Mona Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 92px; background: var(--bg); }
+body { margin: 0; overflow-x: hidden; background: var(--bg); color: var(--fg); font: 15px/1.62 var(--font-sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+::selection { background: var(--accent); color: #fff; }
+:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 3px; border-radius: 7px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { color: #ff8545; }
+
+/* ---------- app header ---------- */
+.top { position: sticky; top: 0; z-index: 50; background: rgba(0, 0, 0, 0.88); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+.top-in { max-width: 1480px; min-height: 68px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-left, 0px)) 0 max(16px, env(safe-area-inset-right, 0px)); display: flex; align-items: center; gap: 28px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--fg); font-family: var(--font-num); font-size: 20px; font-weight: 700; font-stretch: 112%; letter-spacing: -0.015em; white-space: nowrap; }
+.brand:hover { color: var(--fg); }
+.brand-mark { display: block; flex: none; border-radius: 6px; }
+.top-right { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--line2); border-radius: 999px; color: var(--muted); font-size: 13px; line-height: 1.2; white-space: nowrap; background: rgba(6, 6, 7, 0.35); }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.dot.acc { background: var(--accent); }
+.dot.warn { background: var(--warn); }
+
+/* ---------- layout ---------- */
+.shell { width: 100%; max-width: 1480px; margin: 0 auto; padding: 16px 16px 96px; display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: 16px; align-items: start; }
+.shell > *, .doc, .frame { min-width: 0; }
+.toc { position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+.toc-panel { padding: 12px; background: var(--s1); border: 1px solid var(--line); border-radius: var(--frame); }
+.toc-title { padding: 6px 8px 10px; color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: 0.11em; text-transform: uppercase; }
+.toc nav { display: grid; gap: 1px; }
+.toc a { position: relative; display: block; padding: 6px 8px 6px 12px; border-radius: 8px; color: var(--fg2); font-size: 13px; line-height: 1.3; }
+.toc a.sub { margin-left: 14px; padding-left: 12px; color: var(--muted); font-size: 12.5px; }
+.toc a:hover { background: var(--s2); color: var(--fg); }
+.toc a.active { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.toc a code { padding: 0; border: 0; background: transparent; color: inherit; font-family: inherit; font-size: inherit; }
+.doc { display: grid; gap: 16px; max-width: 1160px; width: 100%; }
+
+/* ---------- frames ---------- */
+.frame { position: relative; overflow: hidden; background: var(--s1); border: 1px solid var(--line); border-radius: var(--frame); }
+.hero { padding: clamp(24px, 3.2vw, 40px); isolation: isolate; }
+.hero::after { content: ""; position: absolute; inset: 0 0 auto auto; width: min(360px, 58%); height: 190px; z-index: -1; pointer-events: none; opacity: 0.7; background-image: radial-gradient(circle, rgba(255, 130, 55, 0.2) 0.9px, transparent 1.25px); background-size: 10px 10px; -webkit-mask-image: radial-gradient(farthest-corner at 100% 0%, #000 0%, rgba(0,0,0,0.35) 45%, transparent 76%); mask-image: radial-gradient(farthest-corner at 100% 0%, #000 0%, rgba(0,0,0,0.35) 45%, transparent 76%); }
+.hero h1 { max-width: 920px; margin: 0 0 18px; color: var(--fg); font-family: var(--font-num); font-size: clamp(29px, 4vw, 46px); font-stretch: 110%; font-weight: 700; letter-spacing: -0.035em; line-height: 1.04; text-wrap: balance; }
+.hero p { max-width: 94ch; color: var(--muted); }
+.hero p:first-of-type { color: var(--fg2); }
+.hero strong { color: var(--fg); font-weight: 600; }
+.hero p:last-child { margin-bottom: 0; }
+.sh { display: flex; align-items: center; min-height: 62px; padding: 15px clamp(18px, 2.4vw, 28px); border-bottom: 1px solid var(--line); }
+.sh h2 { margin: 0; color: var(--fg); font-family: var(--font-num); font-size: clamp(18px, 1.55vw, 21px); font-stretch: 110%; font-weight: 700; letter-spacing: -0.012em; line-height: 1.25; }
+.sb { padding: 8px clamp(18px, 2.4vw, 28px) 26px; }
+.sb > :first-child { margin-top: 12px; }
+h3 { margin: 30px 0 10px; color: var(--fg2); font-family: var(--font-num); font-size: 16.5px; font-stretch: 106%; font-weight: 650; letter-spacing: -0.006em; line-height: 1.3; }
+h3 code { font-size: 0.88em; }
+p { margin: 12px 0; max-width: 84ch; }
+ul, ol { margin: 12px 0 18px; padding-left: 24px; }
+li { margin: 6px 0; padding-left: 2px; }
+li::marker { color: var(--dim); }
+strong { color: var(--fg2); font-weight: 600; }
+hr { display: none; }
+
+/* ---------- tables ---------- */
+.table-wrap { max-width: 100%; margin: 14px 0 22px; overflow-x: auto; overscroll-behavior-inline: contain; border: 1px solid var(--line); border-radius: 12px; background: var(--s1); scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; color: var(--fg2); font-family: var(--font-num); font-size: 13.5px; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; line-height: 1.48; }
+th { padding: 11px 14px; border-bottom: 1px solid var(--line); background: var(--s2); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.075em; line-height: 1.3; text-align: left; text-transform: uppercase; white-space: nowrap; }
+td { min-width: 88px; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tbody tr { transition: background-color 0.12s ease; }
+tbody tr:hover { background: var(--s2); }
+tbody tr:last-child td { border-bottom: 0; }
+td:first-child, th:first-child { padding-left: 16px; }
+td:last-child, th:last-child { padding-right: 16px; }
+
+/* ---------- code, diagrams, review pills ---------- */
+code { padding: 1px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--s3); color: var(--fg2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86em; overflow-wrap: anywhere; }
+pre { max-width: 100%; margin: 14px 0 22px; padding: 16px 18px; overflow-x: auto; overscroll-behavior-inline: contain; border: 1px solid var(--line2); border-radius: var(--ctl); background: var(--s2); scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+pre code { display: block; width: max-content; min-width: 100%; padding: 0; border: 0; background: transparent; color: var(--fg2); font-size: 12.5px; line-height: 1.5; overflow-wrap: normal; }
+.review { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--accent-line); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 0.78em; font-weight: 650; line-height: 1.45; white-space: nowrap; }
+
+/* ---------- task checklist ---------- */
+ul:has(> li > input[type="checkbox"]) { padding-left: 0; list-style: none; }
+li:has(> input[type="checkbox"]) { display: flex; gap: 10px; align-items: flex-start; margin: 9px 0; padding-left: 0; list-style: none; }
+input[type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 4px 0 0; appearance: none; -webkit-appearance: none; display: inline-grid; place-content: center; border: 1px solid var(--line2); border-radius: 4px; background: var(--s2); color: var(--accent); cursor: default; }
+input[type="checkbox"]:checked { border-color: var(--accent-line); background: var(--accent-soft); }
+input[type="checkbox"]:checked::before { content: ""; width: 8px; height: 5px; border-left: 1.8px solid var(--accent); border-bottom: 1.8px solid var(--accent); transform: rotate(-45deg) translateY(-1px); }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1060px) {
+  .shell { grid-template-columns: 236px minmax(0, 1fr); }
+  .toc a { font-size: 12.5px; }
+}
+@media (max-width: 900px) {
+  html { scroll-padding-top: 78px; }
+  .top-in { min-height: 62px; gap: 14px; padding-inline: 12px; }
+  .brand { font-size: 19px; }
+  .pill.spec { display: none; }
+  .shell { display: flex; flex-direction: column; padding: 10px 10px 72px; gap: 10px; }
+  .toc { position: static; width: 100%; max-height: 300px; order: -1; }
+  .doc { gap: 10px; }
+  .hero { padding: 22px 18px; }
+  .hero h1 { font-size: clamp(28px, 8vw, 35px); }
+  .sh { min-height: 56px; padding: 13px 16px; }
+  .sb { padding: 4px 16px 20px; }
+  p { max-width: none; }
+}
+@media (max-width: 440px) {
+  .top-in { min-height: 58px; padding-inline: 10px; }
+  .brand { gap: 8px; font-size: 18px; }
+  .brand-mark { width: 22px; height: 22px; }
+  .pill { padding: 6px 9px; font-size: 11.5px; letter-spacing: -0.01em; }
+  .shell { padding-inline: 8px; }
+  .hero { padding: 20px 15px; }
+  .sh { padding-inline: 14px; }
+  .sb { padding-inline: 14px; }
+  table { font-size: 13px; }
+  th, td { padding-inline: 11px; }
+  pre { padding: 13px 14px; }
+}
+
+/* ---------- print ---------- */
+@media print {
+  :root { color-scheme: light; }
+  @page { margin: 18mm 14mm; }
+  html { scroll-padding-top: 0; background: #fff; }
+  body { overflow: visible; background: #fff; color: #000; font-size: 11pt; }
+  .top, .toc { display: none !important; }
+  .shell { display: block; max-width: none; padding: 0; }
+  .doc { display: block; max-width: none; }
+  .frame { overflow: visible; margin: 0 0 18pt; border: 0; border-radius: 0; background: #fff; }
+  .hero { padding: 0 0 14pt; }
+  .hero::after { display: none; }
+  .hero h1, .sh h2, h3, strong, p, td { color: #000; }
+  .hero p, .toc-title, th { color: #333; }
+  .sh { min-height: 0; margin-top: 18pt; padding: 0 0 5pt; border-bottom: 1px solid #bbb; }
+  .sb { padding: 0; }
+  a { color: #000; text-decoration: underline; }
+  code { border-color: #ccc; background: #f2f2f2; color: #000; }
+  pre { border-color: #bbb; background: #f7f7f7; break-inside: avoid; }
+  pre code { color: #000; }
+  .table-wrap { overflow: visible; border-color: #bbb; break-inside: avoid; }
+  th { background: #eee; color: #333; }
+  td, th { border-bottom-color: #ccc; }
+  tbody tr:hover { background: transparent; }
+  .review { border-color: #999; background: #fff; color: #000; }
+}
+pre.mermaid { text-align: left; }
+pre.mermaid svg { display: block; width: 100%; height: auto; max-width: 100% !important; margin: 0 auto; }
+pre.mermaid svg .node rect,
+pre.mermaid svg .node circle,
+pre.mermaid svg .node ellipse,
+pre.mermaid svg .node polygon,
+pre.mermaid svg .node path { fill: var(--s2) !important; stroke: var(--line2) !important; }
+pre.mermaid svg .cluster rect { fill: var(--s1) !important; stroke: var(--line2) !important; }
+pre.mermaid svg .cluster-label span { color: var(--muted) !important; font-size: 11px !important; font-weight: 650 !important; letter-spacing: 0.08em !important; text-transform: uppercase !important; }
+pre.mermaid svg .edgeLabel,
+pre.mermaid svg .edgeLabel p,
+pre.mermaid svg .labelBkg { background-color: var(--s2) !important; }
+pre.mermaid svg .edgeLabel rect { fill: var(--s2) !important; }
+pre.mermaid svg g.node[id^="flowchart-PANGO"] > rect,
+pre.mermaid svg g.node[id^="flowchart-PHX"] > rect { stroke: var(--accent) !important; stroke-width: 1.5px !important; }
+@media (min-width: 901px) {
+  pre.mermaid { overflow-x: hidden; }
+}
+@media (max-width: 900px) {
+  pre.mermaid { overflow-x: auto; }
+  pre.mermaid::before { content: "Geser untuk melihat diagram"; display: block; margin: 0 0 10px; color: var(--dim); font-family: var(--font-sans); font-size: 10px; font-weight: 650; letter-spacing: 0.1em; line-height: 1.2; text-transform: uppercase; }
+  pre.mermaid svg { width: 680px !important; max-width: none !important; margin: 0 !important; }
+}
+td code { white-space: nowrap; }
+@media print {
+  pre.mermaid { overflow: visible; background: transparent; }
+  pre.mermaid::before { content: none !important; }
+  pre.mermaid svg { width: 100% !important; max-width: 100% !important; height: auto !important; filter: invert(1); }
+}
+@media print {
+  .hero p { color: #000; }
+  .table-wrap, tbody tr { background: #fff; }
+  pre.mermaid svg { filter: none !important; }
+  pre.mermaid svg text,
+  pre.mermaid svg tspan,
+  pre.mermaid svg .label text,
+  pre.mermaid svg span { color: #000 !important; fill: #000 !important; }
+  pre.mermaid svg .node rect,
+  pre.mermaid svg .node circle,
+  pre.mermaid svg .node ellipse,
+  pre.mermaid svg .node polygon,
+  pre.mermaid svg .node path,
+  pre.mermaid svg rect.actor,
+  pre.mermaid svg .labelBox { fill: #fff !important; stroke: #666 !important; }
+  pre.mermaid svg .cluster rect { fill: #fafafa !important; stroke: #999 !important; }
+  pre.mermaid svg .edgePath .path,
+  pre.mermaid svg .flowchart-link,
+  pre.mermaid svg .messageLine0,
+  pre.mermaid svg .messageLine1,
+  pre.mermaid svg .actor-line,
+  pre.mermaid svg .loopLine { stroke: #555 !important; }
+  pre.mermaid svg .arrowheadPath,
+  pre.mermaid svg #arrowhead path,
+  pre.mermaid svg #crosshead path { fill: #555 !important; stroke: #555 !important; }
+  pre.mermaid svg .edgeLabel,
+  pre.mermaid svg .edgeLabel p,
+  pre.mermaid svg .labelBkg { background-color: #fff !important; }
+  pre.mermaid svg .edgeLabel rect { fill: #fff !important; }
+  pre.mermaid svg .note { fill: #f4f4f4 !important; stroke: #777 !important; }
+  pre.mermaid svg .activation0 { fill: #eee !important; stroke: #666 !important; }
+  pre.mermaid svg .sequenceNumber { fill: #000 !important; }
+  pre.mermaid svg g.node[id^="flowchart-PANGO"] > rect,
+  pre.mermaid svg g.node[id^="flowchart-PHX"] > rect { stroke: #666 !important; }
+}
+@media print {
+  .hero p:first-of-type { color: #000; }
+}
+</style>
+</head>
+<body id="top">
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#top" aria-label="Pango — kembali ke atas"><svg class="brand-mark" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="#ff6b13"/><path d="M8 17V7h4.8c2.2 0 3.9 1.5 3.9 3.7s-1.7 3.7-3.9 3.7h-2.5V17H8Zm2.3-4.4h2.3c1 0 1.7-.7 1.7-1.9s-.7-1.9-1.7-1.9h-2.3v3.8Z" fill="#fff"/></svg><span>Pango</span></a>
+    <div class="top-right">
+      <span class="pill spec"><span class="dot acc"></span>Spec v2 · Draft for review</span>
+      <span class="pill deadline"><span class="dot warn"></span>Deadline Rab 9 Des 04:00 WIB</span>
+    </div>
+  </div>
+</header>
+<div class="shell">
+  <aside class="toc" aria-label="Daftar isi"><div class="toc-panel"><div class="toc-title">Daftar isi</div><nav><a class="" href="#0-tldr">0. TL;DR</a>
+<a class="" href="#1-keputusan-desain">1. Keputusan desain</a>
+<a class="" href="#2-environment">2. Environment</a>
+<a class="" href="#3-arsitektur">3. Arsitektur</a>
+<a class="sub" href="#31-alur-utama">3.1 Alur utama</a>
+<a class="" href="#4-program-pango">4. Program <code>pango</code></a>
+<a class="sub" href="#41-unit-dan-fixed-point">4.1 Unit dan fixed-point</a>
+<a class="sub" href="#42-pricing-port-dari-pricingts">4.2 Pricing (port dari <code>pricing.ts</code>)</a>
+<a class="sub" href="#43-akun">4.3 Akun</a>
+<a class="sub" href="#44-instruksi">4.4 Instruksi</a>
+<a class="sub" href="#45-aturan-oracle">4.5 Aturan oracle</a>
+<a class="sub" href="#46-invariant-harus-dites">4.6 Invariant (harus dites)</a>
+<a class="sub" href="#47-event-dan-error">4.7 Event dan error</a>
+<a class="" href="#5-hedge">5. Hedge</a>
+<a class="sub" href="#51-konsep">5.1 Konsep</a>
+<a class="sub" href="#52-target-hedge">5.2 Target hedge</a>
+<a class="sub" href="#53-interface-venue">5.3 Interface venue</a>
+<a class="sub" href="#54-batas-keamanan-hedge">5.4 Batas keamanan hedge</a>
+<a class="sub" href="#55-phoenix-mainnet">5.5 Phoenix (mainnet)</a>
+<a class="sub" href="#56-test-11-dengan-phoenix-local">5.6 Test 1:1 dengan Phoenix (local)</a>
+<a class="" href="#6-program-devperp-venue-hedge-devnet">6. Program <code>devperp</code> (venue hedge devnet)</a>
+<a class="sub" href="#61-sama-dan-beda-dengan-phoenix">6.1 Sama dan beda dengan Phoenix</a>
+<a class="sub" href="#62-akun">6.2 Akun</a>
+<a class="sub" href="#63-instruksi">6.3 Instruksi</a>
+<a class="" href="#7-backend-dan-worker">7. Backend dan worker</a>
+<a class="sub" href="#71-worker-satu-proses-nodetypescript">7.1 Worker (satu proses Node/TypeScript)</a>
+<a class="sub" href="#72-api-vercel">7.2 API (Vercel)</a>
+<a class="sub" href="#73-postgres-neon">7.3 Postgres (Neon)</a>
+<a class="sub" href="#74-environment-dan-secret">7.4 Environment dan secret</a>
+<a class="" href="#8-kontrak-frontend-ringkas">8. Kontrak frontend (ringkas)</a>
+<a class="" href="#9-testing-dan-acceptance-criteria">9. Testing dan acceptance criteria</a>
+<a class="" href="#10-checklist-sebelum-mainnet-beta">10. Checklist sebelum mainnet beta</a>
+<a class="" href="#11-rencana-eksekusi">11. Rencana eksekusi</a>
+<a class="sub" href="#111-jadwal">11.1 Jadwal</a>
+<a class="sub" href="#112-gate-dan-urutan-pemotongan">11.2 Gate dan urutan pemotongan</a>
+<a class="" href="#12-risiko">12. Risiko</a>
+<a class="" href="#13-pertanyaan-untuk-reviewer">13. Pertanyaan untuk reviewer</a></nav></div></aside>
+  <main class="doc"><section class="frame hero"><h1 id="pango-spec-amp-implementation-plan-smart-contract-hedge-dan-backend">Pango — Spec &amp; Implementation Plan: Smart Contract, Hedge, dan Backend</h1>
+<p>Status: <strong>Draft v2 untuk review</strong> · Senin 7 Des 2026, 15:00 WIB<br>Deadline submission: <strong>Rabu 9 Des 2026, 04:00 WIB</strong> (Selasa 8 Des, 16:00 ET), sekitar 37 jam dari draft ini.<br>Nama produk: <strong>Pango</strong> (sebelumnya Turbo). Domain: pangotrade.xyz.<br>Sumber: <code>app/src/lib/pricing.ts</code>, <code>app/src/lib/durations.ts</code>, <code>app/src/state/turbo.tsx</code>, <code>app/src/lib/types.ts</code>, dokumen &quot;Turbo — Kebutuhan Backend &amp; Infra&quot;, docs Pyth, docs + SDK Phoenix (Rise).</p>
+<p>Cara review: bagian bertanda <span class="review">[REVIEW]</span> butuh persetujuan eksplisit. Bagian lain boleh langsung dieksekusi kalau tidak ada keberatan.</p>
+<p>Perubahan dari v1: rename ke Pango; tiga environment (local, devnet, mainnet beta); hedge vault di Phoenix (mainnet) dan di Pango DevPerp (devnet); Fade on-chain dikeluarkan dari scope; jadwal disusun ulang dari Senin 15:00.</p></section>
+<section class="frame doc-section"><div class="sh"><h2 id="0-tldr">0. TL;DR</h2></div><div class="sb">
+<p>Pango menjual <strong>leverage tanpa likuidasi sebelum expiry</strong>. Secara teknis, setiap posisi adalah call/put spread yang fully collateralized. Vault menjadi lawan setiap trade, mengunci max payout penuh on-chain, lalu menetralkan risiko arah harganya dengan <strong>hedge di venue perps</strong>: Phoenix di mainnet, Pango DevPerp di devnet.</p>
+<pre><code>User:   connect → pilih trade → sign sekali → posisi tahan wick → expiry → payout otomatis
+Vault:  kunci max payout on-chain → worker hedge net exposure di venue perps → untung dari fee + vol markup
+</code></pre>
+<div class="table-wrap"><table><thead><tr><th>Masuk MVP (wajib)</th><th>Stretch (hanya kalau gate lolos)</th><th>Tidak dikerjakan sebelum deadline</th></tr></thead><tbody><tr><td>Program <code>pango</code>: initialize, set_vol, fund/withdraw vault, open, close, settle</td><td>Mainnet beta: Pango + hedge live di Phoenix (gate G3)</td><td>Fade on-chain</td></tr>
+<tr><td>Black-Scholes fixed-point on-chain</td><td>Harga likuidasi pembanding dari margin math Phoenix</td><td>LP deposit/withdraw + share token</td></tr>
+<tr><td>Validasi Pyth ketat</td><td>Tombol &quot;Settle now&quot; di UI</td><td>Settle bounty publik</td></tr>
+<tr><td>Program <code>devperp</code>: venue hedge devnet dengan harga Pyth</td><td></td><td>Multi-asset (ETH), durasi 30m</td></tr>
+<tr><td>Worker: settle, indexer, vol, hedge, health</td><td></td><td>Funding dan likuidasi di DevPerp</td></tr>
+<tr><td>API: faucet, pyth proxy, activity/book/leaderboard/vault dari Postgres</td><td></td><td>Audit, multisig</td></tr>
+<tr><td>UI: open/close on-chain, posisi dari chain, panel Vault, link Explorer</td><td></td><td></td></tr></tbody></table></div></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="1-keputusan-desain">1. Keputusan desain</h2></div><div class="sb">
+<div class="table-wrap"><table><thead><tr><th>#</th><th>Keputusan</th><th>Alasan</th><th>Alternatif yang ditolak</th></tr></thead><tbody><tr><td>D1</td><td>Pricing Black-Scholes <strong>on-chain</strong>, fixed-point</td><td>Tidak ada server quoter tepercaya; &quot;angka di UI = angka yang dibayar program&quot; bisa dibuktikan</td><td>Signed quote: lebih cepat dibuat, tapi butuh kunci quoter</td></tr>
+<tr><td>D2</td><td><strong>Rust adalah source of truth.</strong> UI memakai <code>pricing.ts</code> (float) hanya untuk preview; tx membawa <code>min_q</code> dan <code>limit_price</code></td><td>Tidak perlu port fixed-point kedua ke TypeScript. Golden test menjaga selisih float vs fixed-point &lt; 0.01%</td><td>TS BigInt port bit-exact</td></tr>
+<tr><td>D3</td><td>Harga settlement = update Pyth unik untuk detik expiry: <code>prev_publish_time &lt; expiry &lt;= publish_time</code></td><td>Field <code>prev_publish_time</code> dirancang Pyth untuk ini. Settler tidak bisa memilih harga terbaik</td><td>Window bebas 0–30 detik: settler bisa memilih harga dari puluhan update</td></tr>
+<tr><td>D4</td><td>Settle memakai <code>VerificationLevel::Full</code></td><td>Jalur yang memindahkan uang; worker boleh multi-tx</td><td>Partial verification</td></tr>
+<tr><td>D5</td><td>Open juga wajib <code>Full</code>; user tanda tangan sekali lewat <code>signAllTransactions</code></td><td>Konsisten dan aman. Fallback Partial hanya kalau spike membuktikan latensi &gt; 10 detik</td><td>Sponsored feed account: update tiap 60 detik / deviasi 0.5%, terlalu basi untuk 15m 50x</td></tr>
+<tr><td>D6</td><td>Vault di-fund admin, <strong>tanpa LP</strong> sampai deadline</td><td>LP share + cooldown bukan bagian demo inti</td><td>LP dari awal</td></tr>
+<tr><td>D7</td><td><strong>Solvency tidak bergantung pada hedge.</strong> Vault selalu mengunci max payout penuh on-chain. Hedge memakai treasury terpisah dan hanya menjaga P&amp;L vault</td><td>Kalau hedge mati, semua user tetap terbayar. Model kepercayaan jelas</td><td>Dana hedge diambil dari vault: venue off-program memegang dana user</td></tr>
+<tr><td>D8</td><td>Venue hedge: <strong>Phoenix di mainnet</strong>, <strong>Pango DevPerp di devnet</strong> <span class="review">[REVIEW: diputuskan user]</span></td><td>Phoenix perps (<code>EtrnLz…cjWih</code>) dan Ember hanya ada di mainnet. Source-nya tertutup, jadi tidak bisa di-fork ke devnet. DevPerp memberi tx devnet nyata dengan uang devnet dan harga asli</td><td>Shadow mode (simulasi harga Phoenix tanpa eksekusi): tetap jadi fallback kalau gate DevPerp gagal</td></tr>
+<tr><td>D9</td><td>Kode hedge <strong>satu</strong>, venue lewat adapter <code>HedgeVenue</code></td><td>Logika hedge yang dites di devnet sama dengan yang jalan di mainnet</td><td>Kode terpisah per environment</td></tr>
+<tr><td>D10</td><td>Test 1:1 dengan Phoenix memakai <strong>binary Phoenix asli di LiteSVM</strong> (<code>phoenix-rise-litesvm-test</code>, MIT)</td><td>Satu-satunya cara resmi menjalankan Phoenix perps di luar mainnet</td><td>Deploy ulang binary Phoenix ke devnet: program ID tertanam, tidak punya key, binary tidak open source</td></tr>
+<tr><td>D11</td><td>Close early diblok di 60 detik terakhir sebelum expiry</td><td>Menutup celah harga basi saat mark ≈ intrinsic</td><td>Tanpa cutoff</td></tr>
+<tr><td>D12</td><td>Wick survival dihitung off-chain dari candle 1 menit Coinbase, diberi label sumbernya</td><td>Program tidak melihat price path. Metrik tampilan, tidak memengaruhi uang</td><td>Pyth Benchmarks: upgrade setelah hackathon</td></tr>
+<tr><td>D13</td><td>Akun Position ditutup saat close/settle (rent kembali ke owner). Riwayat hidup di event + Postgres</td><td>Rent user tidak tertahan</td><td>Simpan akun selamanya</td></tr>
+<tr><td>D14</td><td>Pause tidak pernah memblokir <code>settle_position</code></td><td>Dana user tidak boleh terjebak</td><td>Pause global</td></tr>
+<tr><td>D15</td><td>Satu worker always-on yang di-host (Railway/Fly), bukan laptop</td><td>Judging sampai 15 Des; posisi judge harus tetap settle dan ter-hedge</td><td>Laptop</td></tr>
+<tr><td>D16</td><td>Indexer polling <code>getSignaturesForAddress</code> di worker, bukan webhook</td><td>Lebih sedikit komponen; cursor menutup gap otomatis</td><td>Helius webhook ke Vercel</td></tr></tbody></table></div></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="2-environment">2. Environment</h2></div><div class="sb">
+<div class="table-wrap"><table><thead><tr><th></th><th>Local</th><th>Devnet (demo publik)</th><th>Mainnet beta (stretch)</th></tr></thead><tbody><tr><td>Program <code>pango</code></td><td>LiteSVM</td><td>Deploy devnet</td><td>Deploy mainnet, kode sama, Config beda</td></tr>
+<tr><td>USDC</td><td>Mint palsu</td><td>devUSDC + faucet</td><td>USDC asli <code>EPjFWdd5…TDt1v</code></td></tr>
+<tr><td>Oracle</td><td>Akun <code>PriceUpdateV2</code> di-mock</td><td>Pyth receiver devnet, <strong>harga asli</strong> dari Hermes</td><td>Pyth receiver mainnet</td></tr>
+<tr><td>Venue hedge</td><td>Phoenix Eternal + Ember <strong>asli</strong> di LiteSVM (1:1) dan DevPerp</td><td><strong>Pango DevPerp</strong> (harga Pyth asli)</td><td><strong>Phoenix perps</strong> via Rise SDK</td></tr>
+<tr><td>Limit per posisi</td><td>—</td><td>10–1.000 USDC</td><td><strong>5–25 USDC</strong></td></tr>
+<tr><td>Modal vault</td><td>Bebas</td><td>1.000.000 devUSDC</td><td><strong>±1.500 USDC</strong></td></tr>
+<tr><td>Treasury hedge</td><td>Fixture</td><td>100.000 devUSDC di DevPerp</td><td><strong>±300 USDC</strong> di Phoenix</td></tr>
+<tr><td>Faucet</td><td>—</td><td>Ya</td><td>Tidak</td></tr></tbody></table></div>
+<p>Pyth Core dan Pyth Core Compatible receiver berjalan di mainnet dan devnet dengan alamat yang sama (<code>rec5EK…v5LtFJ</code> / <code>rec2HH…2cRyHp</code>). Spike P0 memilih salah satu dan memakainya di semua environment.</p></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="3-arsitektur">3. Arsitektur</h2></div><div class="sb">
+<pre class="mermaid">flowchart TB
+  UI["Browser · Next.js&lt;br/&gt;wallet adapter"]
+  subgraph API["Vercel API"]
+    PROXY["/api/pyth/update"]
+    FAUCET["/api/faucet · devnet"]
+    READ["/api/activity · book · leaderboard&lt;br/&gt;/api/positions · /api/vault"]
+  end
+  subgraph SOL["Solana"]
+    PANGO["Program pango&lt;br/&gt;Config · Vault · Position"]
+    RECV["Pyth receiver&lt;br/&gt;PriceUpdateV2"]
+  end
+  subgraph WK["Worker · Railway/Fly"]
+    SETTLE["settle · 5s"]
+    INDEX["indexer · 3s"]
+    VOL["vol · 10m"]
+    HEDGE["hedge · 30s"]
+    HEALTH["health · 1m"]
+  end
+  HERMES["Hermes&lt;br/&gt;PYTH_API_KEY"]
+  DB[("Postgres · Neon")]
+  subgraph VENUE["HedgeVenue"]
+    DEVPERP["Pango DevPerp&lt;br/&gt;devnet"]
+    PHX["Phoenix perps&lt;br/&gt;mainnet · Rise SDK"]
+  end
+  UI --&gt;|"open / close"| PANGO
+  UI --&gt;|"post Pyth update"| RECV
+  UI --&gt; API
+  PROXY --&gt; HERMES
+  READ --&gt; DB
+  PANGO --&gt;|"baca harga"| RECV
+  SETTLE --&gt;|"post update · Full"| RECV
+  SETTLE --&gt;|"settle_position"| PANGO
+  SETTLE --&gt; HERMES
+  VOL --&gt;|"set_vol"| PANGO
+  PANGO -.-&gt;|"events"| INDEX
+  INDEX --&gt; DB
+  HEDGE --&gt; VENUE
+  HEDGE --&gt; DB</pre>
+<p>Model kepercayaan:</p>
+<div class="table-wrap"><table><thead><tr><th>Pihak</th><th>Bisa</th><th>Tidak bisa</th></tr></thead><tbody><tr><td>Admin</td><td>Ubah parameter, pause open, fund/withdraw vault dalam batas invariant</td><td>Menyentuh collateral posisi terbuka, memblokir settle</td></tr>
+<tr><td>Keeper (worker)</td><td><code>set_vol</code> dalam batas, settle posisi siapa pun, trading di akun hedge</td><td>Memilih harga settlement (D3), mengarahkan payout ke wallet lain, menyentuh vault</td></tr>
+<tr><td>Siapa pun</td><td>Settle posisi yang sudah expiry</td><td>Settle sebelum expiry atau dengan harga lain</td></tr>
+<tr><td>Faucet server (devnet)</td><td>Mint devUSDC, kirim sedikit SOL devnet</td><td>Apa pun di program</td></tr></tbody></table></div>
+<p>Input tepercaya yang tersisa: <strong>volatility</strong> dari keeper (dibatasi nilai dan laju perubahannya), dan <strong>treasury hedge</strong> yang dipegang tim. Keduanya harus disebut jujur di pitch.</p>
+<h3 id="31-alur-utama">3.1 Alur utama</h3>
+<pre class="mermaid">sequenceDiagram
+  autonumber
+  actor T as Trader
+  participant UI as Pango UI
+  participant API as Vercel API
+  participant PY as Pyth receiver
+  participant P as Program pango
+  participant W as Worker
+  participant V as Venue hedge
+  T-&gt;&gt;UI: pilih aset, arah, durasi, leverage, jumlah
+  UI-&gt;&gt;API: GET /api/pyth/update
+  API--&gt;&gt;UI: update harga terbaru
+  T-&gt;&gt;UI: sign sekali
+  UI-&gt;&gt;PY: post update (Full)
+  UI-&gt;&gt;P: open_position(min_q, limit_price)
+  P-&gt;&gt;P: hitung quote, kunci max_payout di vault
+  P--&gt;&gt;W: event PositionOpened
+  W-&gt;&gt;V: rebalance hedge (net delta)
+  Note over P,W: posisi berjalan, wick tidak bisa menutup posisi
+  W-&gt;&gt;PY: post update unik untuk detik expiry
+  W-&gt;&gt;P: settle_position
+  P-&gt;&gt;T: payout USDC ke wallet
+  P--&gt;&gt;W: event PositionSettled
+  W-&gt;&gt;V: kurangi hedge</pre></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="4-program-pango">4. Program <code>pango</code></h2></div><div class="sb">
+<h3 id="41-unit-dan-fixed-point">4.1 Unit dan fixed-point</h3>
+<div class="table-wrap"><table><thead><tr><th>Besaran</th><th>Tipe</th><th>Desimal</th><th>Contoh</th></tr></thead><tbody><tr><td>USDC (collateral, fee, payout)</td><td><code>u64</code></td><td>6</td><td>100 USDC = <code>100_000_000</code></td></tr>
+<tr><td>Harga USD per 1 aset</td><td><code>u64</code></td><td>6</td><td>SOL $150.25 = <code>150_250_000</code></td></tr>
+<tr><td><code>q</code> (jumlah aset ekuivalen)</td><td><code>u64</code></td><td>9</td><td>33.2 SOL = <code>33_200_000_000</code></td></tr>
+<tr><td>Volatility tahunan</td><td><code>u32</code></td><td>bps</td><td>70% = <code>7000</code></td></tr>
+<tr><td>Matematika internal</td><td><code>i128</code></td><td>18 (WAD)</td><td></td></tr>
+<tr><td>Waktu</td><td><code>i64</code></td><td>detik unix</td><td></td></tr></tbody></table></div>
+<p>Konversi Pyth: <code>price_6dp = price * 10^(exponent + 6)</code>, dipotong ke arah nol. Untuk SOL/BTC exponent <code>-8</code>. Harga ≤ 0 ditolak.</p>
+<h3 id="42-pricing-port-dari-pricingts">4.2 Pricing (port dari <code>pricing.ts</code>)</h3>
+<p>Leverage <code>L</code> adalah bilangan bulat <code>2..max_lev(durasi)</code>. Pembagian dibulatkan ke bawah kecuali disebut lain.</p>
+<p><strong>Levels</strong></p>
+<div class="table-wrap"><table><thead><tr><th></th><th>Floor</th><th>Cap</th></tr></thead><tbody><tr><td>Long</td><td><code>S * (L - 1) / L</code></td><td><code>S * (L + 3) / L</code></td></tr>
+<tr><td>Short</td><td><code>S * (L + 1) / L</code></td><td><code>max(S * (L - 3) / L, S / 10)</code></td></tr></tbody></table></div>
+<p><strong>Nilai spread, dinormalisasi terhadap S</strong> (semua angka internal berorde 1, jadi BTC tidak overflow):</p>
+<pre><code>k      = strike / S                                 (WAD)
+T      = duration_secs / 31_536_000                 (365 hari, sama dengan YEAR_MS)
+v      = vol_bps / 10_000 * vol_markup(durasi)
+d1     = (-ln k + v²T/2) / (v√T),   d2 = d1 - v√T
+c(k)   = N(d1) - k·N(d2)                            call / S
+p(k)   = c(k) - 1 + k                               put / S
+long   unit_n = c(k_floor) - c(k_cap)
+short  unit_n = p(k_floor) - p(k_cap)
+unit   = S * unit_n                                 (USD per 1 aset)
+</code></pre>
+<p><code>N(x)</code> memakai polinomial yang sama persis dengan <code>ncdf</code> di <code>pricing.ts</code> (koefisien 0.2316419, 0.3989423, 0.3193815, −0.3565638, 1.781478, −1.821256, 1.330274). <code>ln</code>, <code>exp</code>, <code>sqrt</code> diimplementasi sendiri di WAD, tanpa dependensi matematika eksternal.</p>
+<p><strong>Quote saat open</strong></p>
+<pre><code>fee        = ceil(collateral * open_fee_bps / 10_000)          ke atas (untung vault)
+q          = floor((collateral - fee) / unit)                  ke bawah (untung vault)
+max_payout = ceil(q * |cap - floor|)                           ke atas (solvency)
+</code></pre>
+<p><strong>Payout saat expiry</strong> (ke bawah, selalu ≤ <code>max_payout</code>):</p>
+<pre><code>long   payout = q * (clamp(S_T, floor, cap) - floor)
+short  payout = q * (floor - clamp(S_T, cap, floor))
+</code></pre>
+<p><strong>Mark saat close early</strong>: <code>q * unit_now * (1 - close_spread_bps/10_000)</code>, dengan <code>T = (expiry - now) / YEAR</code> dan vol markup sesuai durasi posisi. Di-clamp ke <code>max_payout</code>.</p>
+<p><strong>Sanity guard</strong></p>
+<ul>
+<li><code>unit_n &gt; 1e-9</code> (WAD), kalau tidak <code>MathError</code>.</li>
+<li><code>max_payout ≤ collateral × 6</code>. Sudah dicek dengan <code>pricing.ts</code> di semua kombinasi durasi × side × leverage × vol 10–300%: maksimum aktual <strong>3.98×</strong>.</li>
+</ul>
+<p><strong>Durasi</strong> (legacy 3d/7d tidak dibawa on-chain)</p>
+<div class="table-wrap"><table><thead><tr><th>Indeks</th><th>Durasi</th><th>Detik</th><th>Max leverage</th><th>Vol markup</th></tr></thead><tbody><tr><td>0</td><td>15m</td><td>900</td><td>50</td><td>1.30</td></tr>
+<tr><td>1</td><td>1h</td><td>3600</td><td>25</td><td>1.20</td></tr>
+<tr><td>2</td><td>4h</td><td>14400</td><td>20</td><td>1.15</td></tr>
+<tr><td>3</td><td>1d</td><td>86400</td><td>10</td><td>1.10</td></tr></tbody></table></div>
+<p><strong>Strategi parity</strong></p>
+<ol>
+<li><code>scripts/gen-vectors.ts</code> menjalankan <code>pricing.ts</code> pada ±500 kombinasi dan menulis <code>programs/pango/tests/vectors.json</code>.</li>
+<li>Test Rust: floor/cap sama dalam 1 unit harga, <code>q</code> dan <code>max_payout</code> dalam toleransi relatif 1e-4, payout dengan <code>q</code> yang sama dalam 1 micro-USDC.</li>
+<li>Edge case wajib: L = 2 dan L = max per durasi, short dengan cap terkena batas <code>S/10</code>, collateral minimum/maksimum, vol 10% dan 300%, <code>S_T</code> tepat di floor dan cap.</li>
+</ol>
+<h3 id="43-akun">4.3 Akun</h3>
+<p><strong>Config</strong> — PDA <code>[&quot;config&quot;]</code></p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Devnet</th><th>Mainnet beta</th><th>Keterangan</th></tr></thead><tbody><tr><td><code>admin</code>, <code>keeper</code></td><td></td><td></td><td>Pubkey</td></tr>
+<tr><td><code>usdc_mint</code></td><td>devUSDC</td><td>USDC</td><td>Tidak bisa diubah</td></tr>
+<tr><td><code>paused</code></td><td>false</td><td>false</td><td>Memblokir open saja (D14)</td></tr>
+<tr><td><code>open_fee_bps</code> / <code>close_spread_bps</code></td><td>40 / 100</td><td>40 / 100</td><td>0.4% / 1%</td></tr>
+<tr><td><code>k_cap</code></td><td>3</td><td>3</td><td></td></tr>
+<tr><td><code>min_collateral</code> / <code>max_collateral</code></td><td>10 / 1.000</td><td><strong>5 / 25</strong></td><td>USDC</td></tr>
+<tr><td><code>max_utilization_bps</code></td><td>8000</td><td><strong>5000</strong></td><td><code>total_locked ≤ util × vault_equity</code></td></tr>
+<tr><td><code>max_side_bps</code></td><td>4000</td><td><strong>3000</strong></td><td>Locked per (aset, side)</td></tr>
+<tr><td><code>open_max_age_s</code></td><td>15</td><td><strong>10</strong></td><td>Umur maksimum harga untuk open/close <span class="review">[REVIEW]</span></td></tr>
+<tr><td><code>max_conf_bps</code></td><td>100</td><td>100</td><td><code>conf ≤ 1% × price</code></td></tr>
+<tr><td><code>settle_window_s</code></td><td>60</td><td>60</td><td></td></tr>
+<tr><td><code>settle_fallback_delay_s</code></td><td>600</td><td>600</td><td>Lihat 4.5</td></tr>
+<tr><td><code>vol_max_age_s</code></td><td>1800</td><td>1800</td><td></td></tr>
+<tr><td><code>close_cutoff_s</code></td><td>60</td><td>60</td><td></td></tr>
+<tr><td><code>durations[4]</code></td><td>tabel di atas</td><td>tabel di atas</td><td><code>{secs, max_lev, vol_markup_bps}</code></td></tr>
+<tr><td><code>assets[2]</code></td><td>SOL, BTC</td><td>SOL, BTC</td><td><code>{feed_id, vol_bps, vol_updated_at, enabled}</code></td></tr>
+<tr><td><code>_reserved</code></td><td>64 byte</td><td>64 byte</td><td>Ruang untuk Fade/LP nanti tanpa migrasi</td></tr></tbody></table></div>
+<p>Feed ID (sama dengan <code>app/src/lib/server/prices.ts</code>): SOL <code>ef0d8b6f…c280b56d</code>, BTC <code>e62df6c8…4a415b43</code>.</p>
+<p><strong>Vault</strong> — PDA <code>[&quot;vault&quot;, usdc_mint]</code> + token account PDA <code>[&quot;vault_token&quot;, vault]</code></p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Keterangan</th></tr></thead><tbody><tr><td><code>total_locked</code></td><td>Σ <code>max_payout</code> posisi Open</td></tr>
+<tr><td><code>side_locked[2][2]</code></td><td>Locked per aset per side</td></tr>
+<tr><td><code>open_positions</code>, <code>fees_collected</code></td><td>Statistik</td></tr></tbody></table></div>
+<p><code>vault_equity = token_balance</code>. Collateral trader ikut di dalamnya karena collateral adalah bagian dari dana pembayar payout.</p>
+<p><strong>Position</strong> — PDA <code>[&quot;position&quot;, owner, nonce: u64]</code>, ±160 byte, rent ±0.002 SOL dibayar user dan kembali saat ditutup</p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th></th><th>Field</th><th></th></tr></thead><tbody><tr><td><code>owner</code></td><td>Pubkey</td><td><code>entry_price</code></td><td>u64</td></tr>
+<tr><td><code>nonce</code></td><td>u64 (dipilih client)</td><td><code>floor</code>, <code>cap</code></td><td>u64</td></tr>
+<tr><td><code>asset</code>, <code>side</code></td><td>u8, u8</td><td><code>q</code>, <code>max_payout</code></td><td>u64</td></tr>
+<tr><td><code>lev</code></td><td>u16</td><td><code>opened_at</code>, <code>expiry</code></td><td>i64</td></tr>
+<tr><td><code>duration_idx</code></td><td>u8</td><td><code>vol_bps</code></td><td>u32 (vol saat open, untuk hedge)</td></tr>
+<tr><td><code>collateral</code>, <code>fee</code></td><td>u64</td><td><code>_reserved</code></td><td>32 byte</td></tr></tbody></table></div>
+<h3 id="44-instruksi">4.4 Instruksi</h3>
+<div class="table-wrap"><table><thead><tr><th>Instruksi</th><th>Signer</th><th>Args</th><th>Efek utama</th></tr></thead><tbody><tr><td><code>initialize</code></td><td>admin</td><td>params Config</td><td>Buat Config, Vault, vault token account</td></tr>
+<tr><td><code>update_config</code></td><td>admin</td><td>params parsial</td><td>Ubah parameter, keeper, pause. Feed ID dan mint tidak bisa diubah</td></tr>
+<tr><td><code>set_vol</code></td><td>keeper</td><td><code>asset</code>, <code>vol_bps</code></td><td>Batas 1.000–30.000 bps; perubahan relatif maks 50% per update</td></tr>
+<tr><td><code>fund_vault</code></td><td>admin</td><td><code>amount</code></td><td>Transfer USDC ke vault</td></tr>
+<tr><td><code>withdraw_vault</code></td><td>admin</td><td><code>amount</code></td><td>Hanya kalau setelahnya <code>vault_equity × max_util ≥ total_locked</code></td></tr>
+<tr><td><code>open_position</code></td><td>user</td><td><code>nonce, asset, side, lev, duration_idx, collateral, min_q, limit_price</code></td><td>Lihat bawah</td></tr>
+<tr><td><code>close_position</code></td><td>owner</td><td><code>min_value</code></td><td>Vault membeli balik di mark − 1%</td></tr>
+<tr><td><code>settle_position</code></td><td>siapa pun</td><td>—</td><td>Bayar payout, lepas lock, tutup akun</td></tr></tbody></table></div>
+<p><strong><code>open_position</code></strong></p>
+<ol>
+<li><code>!paused</code>, aset enabled, <code>duration_idx</code> valid, <code>2 ≤ lev ≤ max_lev</code>, collateral dalam batas.</li>
+<li>Harga valid untuk open (4.5), vol tidak basi.</li>
+<li>Slippage: long <code>S ≤ limit_price</code>, short <code>S ≥ limit_price</code>.</li>
+<li>Quote (4.2); <code>q ≥ min_q</code>; sanity guard lolos.</li>
+<li>Risk: <code>total_locked + max_payout ≤ max_util × (vault_equity + collateral)</code>, plus cek per side.</li>
+<li>Transfer collateral ke vault, simpan Position, <code>expiry = now + secs</code>.</li>
+<li>Update lock dan counter. Emit <code>PositionOpened</code>.</li>
+</ol>
+<p><strong><code>close_position</code></strong></p>
+<ol>
+<li>Signer = owner, <code>now &lt; expiry - close_cutoff_s</code>.</li>
+<li>Harga valid untuk open, vol tidak basi.</li>
+<li><code>value = min(mark, max_payout)</code>, <code>value ≥ min_value</code>.</li>
+<li>Transfer ke ATA owner, lepas lock, tutup akun. Emit <code>PositionClosed</code>.</li>
+</ol>
+<p><strong><code>settle_position</code></strong></p>
+<ol>
+<li><code>now ≥ expiry</code>.</li>
+<li>Harga valid untuk settlement (4.5).</li>
+<li>Hitung payout; transfer ke ATA owner (<code>init_if_needed</code>, dibayar settler).</li>
+<li>Lepas lock, tutup akun (rent ke owner). Emit <code>PositionSettled</code>.</li>
+</ol>
+<h3 id="45-aturan-oracle">4.5 Aturan oracle</h3>
+<p>Semua jalur membaca <code>PriceUpdateV2</code> (crate <code>pyth-solana-receiver-sdk</code>). Akun ini hanya membuktikan ada harga terverifikasi untuk <em>suatu</em> feed di <em>suatu</em> waktu, jadi semua cek ini wajib.</p>
+<div class="table-wrap"><table><thead><tr><th>Cek</th><th>Open / Close</th><th>Settle</th></tr></thead><tbody><tr><td><code>feed_id</code> sama dengan Config</td><td>✓</td><td>✓</td></tr>
+<tr><td><code>verification_level == Full</code></td><td>✓ (D5)</td><td>✓</td></tr>
+<tr><td><code>conf ≤ max_conf_bps × price</code>, <code>price &gt; 0</code></td><td>✓</td><td>✓</td></tr>
+<tr><td>Waktu</td><td><code>now - open_max_age_s ≤ publish_time ≤ now + 2</code></td><td>Strict: <code>prev_publish_time &lt; expiry ≤ publish_time ≤ expiry + 60</code></td></tr>
+<tr><td>Fallback</td><td>—</td><td>Hanya kalau <code>now ≥ expiry + 600</code>: <code>expiry ≤ publish_time ≤ expiry + 60</code></td></tr></tbody></table></div>
+<p>Docs Pyth menyebut <code>prev_publish_time</code> bisa sama dengan <code>publish_time</code> di slot yang agregasinya gagal, sehingga update strict mungkin tidak ada untuk detik tertentu. Worker selalu mencoba strict dulu. Fallback baru terbuka setelah 10 menit, jadi tidak ada insentif memakainya untuk memilih harga.</p>
+<h3 id="46-invariant-harus-dites">4.6 Invariant (harus dites)</h3>
+<ol>
+<li><code>vault_equity ≥ total_locked</code> setelah setiap instruksi.</li>
+<li><code>payout ≤ max_payout</code> dan <code>close value ≤ max_payout</code>.</li>
+<li><code>total_locked == Σ max_payout</code> posisi Open.</li>
+<li>Hanya <code>withdraw_vault</code> yang bisa mengurangi equity tanpa melepas lock, dan ia menolak kalau invariant 1 terlanggar.</li>
+<li>Settle hanya sekali per posisi; payout selalu ke <code>position.owner</code>.</li>
+</ol>
+<h3 id="47-event-dan-error">4.7 Event dan error</h3>
+<div class="table-wrap"><table><thead><tr><th>Event</th><th>Field</th></tr></thead><tbody><tr><td><code>PositionOpened</code></td><td>position, owner, asset, side, lev, duration_idx, collateral, fee, entry_price, floor, cap, q, max_payout, opened_at, expiry, vol_bps</td></tr>
+<tr><td><code>PositionClosed</code></td><td>position, owner, price, publish_time, value</td></tr>
+<tr><td><code>PositionSettled</code></td><td>position, owner, settle_price, publish_time, payout, used_fallback, settler</td></tr>
+<tr><td><code>VolUpdated</code></td><td>asset, vol_bps</td></tr></tbody></table></div>
+<p>Error: <code>Paused</code>, <code>AssetDisabled</code>, <code>InvalidDuration</code>, <code>InvalidLeverage</code>, <code>CollateralOutOfRange</code>, <code>WrongFeed</code>, <code>InsufficientVerification</code>, <code>StalePrice</code>, <code>PriceTooUncertain</code>, <code>InvalidPrice</code>, <code>SettlePriceOutsideWindow</code>, <code>VolStale</code>, <code>VolOutOfBounds</code>, <code>SlippageExceeded</code>, <code>UtilizationExceeded</code>, <code>SideCapExceeded</code>, <code>NotExpired</code>, <code>AlreadyExpired</code>, <code>CloseCutoff</code>, <code>NotOwner</code>, <code>MathError</code>. Setiap error dipetakan ke pesan manusia di UI.</p></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="5-hedge">5. Hedge</h2></div><div class="sb">
+<h3 id="51-konsep">5.1 Konsep</h3>
+<p>Setiap posisi trader punya <strong>delta</strong>: berapa aset yang setara dengan exposure-nya saat ini. Contoh dari <code>pricing.ts</code>: long SOL 10x, $100, 1 jam, di $150 → floor $135, cap $195, delta <strong>6.64 SOL</strong>. Vault memegang sisi sebaliknya (short 6.64 SOL), jadi worker <strong>long 6.64 SOL di venue perps</strong>.</p>
+<div class="table-wrap"><table><thead><tr><th>SOL ke</th><th>Vault ke trader</th><th>Hedge</th><th>Net vault</th></tr></thead><tbody><tr><td>$160</td><td>−$66</td><td>+$66</td><td>≈ 0, tetap pegang fee + vol markup</td></tr>
+<tr><td>$140</td><td>+$66</td><td>−$66</td><td>≈ 0</td></tr></tbody></table></div>
+<p>Yang di-hedge hanya <strong>net</strong>: $10k long dan $8k short berarti hedge $2k. Delta berubah saat harga mendekati floor/cap dan saat waktu berjalan, jadi hedge di-rebalance.</p>
+<pre><code>pendapatan vault = fee open 0.4% + vol markup + spread close 1%
+biaya vault      = fee venue (0.035%) + funding (mainnet) + slippage hedge
+</code></pre>
+<h3 id="52-target-hedge">5.2 Target hedge</h3>
+<p>Per aset, setiap tick:</p>
+<pre><code>trader_delta(p) = ∂/∂S [ q × spreadValue(side, S, floor, cap, T_left, vol_cfg × markup) ]
+                  (beda hingga ±0.01% S, memakai fungsi pricing.ts; short menghasilkan delta negatif)
+target_hedge    = Σ trader_delta(p) untuk semua posisi Open          (dalam unit aset)
+order           = target_hedge − posisi_hedge_saat_ini
+</code></pre>
+<p>Order dikirim hanya kalau <code>|order| × S ≥ max($10, 5% × |target_hedge| × S)</code>. Ini supaya tidak trading terus-menerus karena noise.</p>
+<h3 id="53-interface-venue">5.3 Interface venue</h3>
+<pre><code class="language-ts">interface HedgeVenue {
+  name: &quot;phoenix&quot; | &quot;devperp&quot;;
+  markPrice(asset: Asset): Promise&lt;number&gt;;
+  position(asset: Asset): Promise&lt;{ baseQty: number; entryPrice: number }&gt;;
+  account(): Promise&lt;{ collateral: number; unrealizedPnl: number; initialMargin: number; maintenanceMargin: number }&gt;;
+  marketOrder(asset: Asset, side: &quot;buy&quot; | &quot;sell&quot;, baseQty: number, limitPrice: number): Promise&lt;{ signature: string; fillPrice: number; fee: number }&gt;;
+}
+</code></pre>
+<p>Implementasi: <code>PhoenixVenue</code> (Rise TS SDK <code>@ellipsis-labs/rise</code>), <code>DevPerpVenue</code> (client program devperp), <code>ShadowVenue</code> (fallback: harga dari orderbook Phoenix mainnet, tanpa eksekusi).</p>
+<h3 id="54-batas-keamanan-hedge">5.4 Batas keamanan hedge</h3>
+<div class="table-wrap"><table><thead><tr><th>Batas</th><th>Devnet</th><th>Mainnet beta</th></tr></thead><tbody><tr><td>Notional hedge maks per aset</td><td>$200.000</td><td><strong>$750</strong></td></tr>
+<tr><td>Leverage efektif akun venue</td><td>≤ 3x</td><td>≤ 3x</td></tr>
+<tr><td>Slippage guard per order</td><td>±0.5% dari mark</td><td>±0.5% dari mark</td></tr>
+<tr><td>Kill switch</td><td>equity &lt; 50% modal awal → reduce-only + alert</td><td>sama</td></tr>
+<tr><td>Order per menit maks</td><td>10</td><td>4</td></tr></tbody></table></div>
+<p>Kalau batas notional tercapai, sisa exposure <strong>tidak di-hedge</strong> (vault tetap solvent karena D7) dan panel Vault menunjukkan &quot;partially hedged&quot;.</p>
+<h3 id="55-phoenix-mainnet">5.5 Phoenix (mainnet)</h3>
+<ul>
+<li>SDK: <code>@ellipsis-labs/rise</code> (TS) untuk worker. <code>phoenix-rise</code> (Rust) hanya untuk test LiteSVM.</li>
+<li>Wallet hedge: satu keypair khusus, terpisah dari keeper settle.</li>
+<li>Onboarding: register trader account Phoenix, lalu deposit USDC (melalui Ember). <strong>Spike P0 wajib mengecek apakah wallet baru butuh invite/whitelist</strong> (API Phoenix punya endpoint <code>check wallet invite status</code>). Kalau butuh dan tidak bisa didapat tepat waktu, mainnet hedge memakai <code>ShadowVenue</code>.</li>
+<li>Order: market order dengan limit price; posisi dan margin dibaca dari trader-state Phoenix, bukan dihitung ulang sendiri.</li>
+<li>Bonus pitch: harga likuidasi pembanding di quote Pango (&quot;di Phoenix posisi ini kena likuidasi di $X&quot;) dihitung dengan helper margin Rise.</li>
+</ul>
+<h3 id="56-test-11-dengan-phoenix-local">5.6 Test 1:1 dengan Phoenix (local)</h3>
+<p><code>phoenix-rise-litesvm-test</code> memuat binary Phoenix Eternal + Ember (diambil dari mainnet dengan <code>PHOENIX_MAINNET_BPF_PROGRAMS=1</code>), membuat market SOL/BTC, likuiditas spline, dan trader ber-USDC palsu. Test:</p>
+<ol>
+<li><code>PhoenixVenue</code> membuka, menambah, mengurangi, dan membalik posisi; hasil <code>position()</code> cocok dengan state Phoenix.</li>
+<li>Rebalance loop pada skenario harga naik/turun menghasilkan net delta ≈ 0 (toleransi ambang 5.2).</li>
+<li>Kill switch masuk mode reduce-only saat equity turun.</li>
+</ol>
+<p>Catatan: fixture LiteSVM dijalankan dari Rust; worker TypeScript dites lewat adapter yang sama terhadap harness TS (<code>@ellipsis-labs/rise/test-fixtures</code>). Spike P0 memastikan jalur mana yang paling cepat disiapkan.</p></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="6-program-devperp-venue-hedge-devnet">6. Program <code>devperp</code> (venue hedge devnet)</h2></div><div class="sb">
+<p>Tujuan: memberi worker venue perps nyata di devnet. Order tercatat sebagai tx yang bisa dibuka di Explorer, memakai uang devnet dan <strong>harga Pyth asli</strong>. Ini <strong>bukan produk untuk user</strong> dan bukan tiruan Phoenix secara penuh. Interface-nya mengikuti <code>HedgeVenue</code>, sehingga worker tidak tahu bedanya.</p>
+<h3 id="61-sama-dan-beda-dengan-phoenix">6.1 Sama dan beda dengan Phoenix</h3>
+<div class="table-wrap"><table><thead><tr><th></th><th>Phoenix (mainnet)</th><th>DevPerp (devnet)</th></tr></thead><tbody><tr><td>Harga</td><td>Orderbook + spline, mark price Phoenix</td><td><strong>Pyth asli</strong> (receiver devnet, <code>Full</code>, umur ≤ 15 detik)</td></tr>
+<tr><td>Fee taker</td><td>0.035%</td><td><strong>0.035%</strong> (sama)</td></tr>
+<tr><td>Slippage</td><td>Kedalaman orderbook</td><td>Impact tetap 2 bps</td></tr>
+<tr><td>Margin</td><td>Cross/isolated, leverage tiers</td><td>Cross sederhana, initial margin = notional / 10</td></tr>
+<tr><td>Funding</td><td>Ada</td><td><strong>Tidak ada</strong></td></tr>
+<tr><td>Likuidasi</td><td>Ada</td><td><strong>Tidak ada</strong>; order yang melanggar margin ditolak</td></tr>
+<tr><td>Siapa boleh trading</td><td>Semua trader</td><td><strong>Hanya wallet hedge</strong> (allowlist)</td></tr>
+<tr><td>Counterparty</td><td>Trader lain</td><td>Treasury DevPerp yang di-fund admin dengan devUSDC</td></tr></tbody></table></div>
+<p>Perbedaan ini ditulis di panel Vault devnet: &quot;Devnet hedge venue: Pango DevPerp, harga Pyth asli, tanpa funding.&quot;</p>
+<h3 id="62-akun">6.2 Akun</h3>
+<div class="table-wrap"><table><thead><tr><th>Akun</th><th>Seeds</th><th>Field</th></tr></thead><tbody><tr><td><code>PerpConfig</code></td><td><code>[&quot;perp_config&quot;]</code></td><td>admin, usdc_mint, allowed_trader, paused, taker_fee_micro (350), impact_bps (2), init_margin_bps (1000), maint_margin_bps (500)</td></tr>
+<tr><td><code>PerpMarket</code></td><td><code>[&quot;perp_market&quot;, asset]</code></td><td>asset, feed_id, enabled, open_interest</td></tr>
+<tr><td><code>PerpTrader</code></td><td><code>[&quot;perp_trader&quot;, authority]</code></td><td>authority, collateral (u64, 6 dp), positions[2] <code>{base_qty: i64 (9 dp), entry_price: u64 (6 dp), realized_pnl: i64}</code></td></tr>
+<tr><td>Treasury</td><td>token account PDA <code>[&quot;perp_treasury&quot;]</code></td><td>Collateral trader + dana counterparty</td></tr></tbody></table></div>
+<h3 id="63-instruksi">6.3 Instruksi</h3>
+<div class="table-wrap"><table><thead><tr><th>Instruksi</th><th>Signer</th><th>Efek</th></tr></thead><tbody><tr><td><code>perp_initialize</code></td><td>admin</td><td>Buat config + treasury</td></tr>
+<tr><td><code>perp_create_market</code></td><td>admin</td><td>Market SOL/BTC dengan feed ID yang sama dengan Pango</td></tr>
+<tr><td><code>perp_fund_treasury</code></td><td>admin</td><td>Tambah dana counterparty</td></tr>
+<tr><td><code>perp_deposit</code></td><td>allowed_trader</td><td>USDC → collateral</td></tr>
+<tr><td><code>perp_withdraw</code></td><td>allowed_trader</td><td>Hanya kalau setelahnya <code>equity ≥ initial_margin</code></td></tr>
+<tr><td><code>perp_market_order</code></td><td>allowed_trader</td><td><code>asset, side, base_qty, limit_price</code></td></tr></tbody></table></div>
+<p><code>perp_market_order</code>:</p>
+<ol>
+<li>Harga Pyth valid (feed cocok, Full, umur ≤ 15 detik, conf ≤ 1%).</li>
+<li><code>fill = S × (1 ± impact_bps)</code>; buy ≤ <code>limit_price</code>, sell ≥ <code>limit_price</code>.</li>
+<li><code>fee = |base_qty| × fill × taker_fee_micro / 1e6</code>, dipotong dari collateral.</li>
+<li>Update posisi: menambah → entry rata-rata tertimbang; mengurangi → realisasi PnL ke collateral; membalik → realisasi penuh lalu buka sisa di harga fill.</li>
+<li>Setelahnya <code>equity ≥ initial_margin</code> untuk semua posisi (mark = harga Pyth di tx ini untuk aset yang ditransaksikan; aset lain memakai harga terakhir yang disimpan di <code>PerpMarket</code>). Kalau tidak, order ditolak.</li>
+<li>Emit <code>PerpFilled {asset, side, base_qty, fill_price, fee, position_after}</code>.</li>
+</ol>
+<p>Ukuran: target ≤ 6 jam kerja, termasuk test LiteSVM. <strong>Gate G2b</strong>: kalau belum jalan di devnet Selasa 12:00, worker devnet pindah ke <code>ShadowVenue</code> dan DevPerp dibuang.</p></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="7-backend-dan-worker">7. Backend dan worker</h2></div><div class="sb">
+<h3 id="71-worker-satu-proses-nodetypescript">7.1 Worker (satu proses Node/TypeScript)</h3>
+<div class="table-wrap"><table><thead><tr><th>Job</th><th>Interval</th><th>Yang dilakukan</th></tr></thead><tbody><tr><td>Settle</td><td>5 detik</td><td>Position Open dengan <code>expiry ≤ now - 3</code>: ambil update Hermes <code>/v2/updates/price/{expiry}</code>, post <code>Full</code> dengan <code>PythSolanaReceiver</code> (<code>closeUpdateAccounts: true</code>), panggil <code>settle_position</code>. Retry dengan backoff; fallback setelah 10 menit</td></tr>
+<tr><td>Indexer</td><td>3 detik</td><td><code>getSignaturesForAddress</code> (program <code>pango</code> dan <code>devperp</code>) → <code>getTransaction</code> → parse event Anchor → upsert Postgres (key <code>(signature, event_index)</code>) → simpan cursor</td></tr>
+<tr><td>Wick</td><td>saat <code>PositionSettled</code></td><td>Candle 1 menit Coinbase dari <code>opened_at</code> sampai <code>expiry</code> → metrik 7.3</td></tr>
+<tr><td>Vol</td><td>10 menit</td><td>Candle 1 jam Coinbase 7 hari → <code>realizedVol</code> (sama dengan app; fallback SOL 70%, BTC 45% kalau &lt; 5%) → <code>set_vol</code>, di-clamp 50%</td></tr>
+<tr><td>Hedge</td><td>30 detik</td><td>5.2 → order lewat <code>HedgeVenue</code> → simpan ke <code>hedge_orders</code> dan <code>hedge_snapshots</code></td></tr>
+<tr><td>Health</td><td>1 menit</td><td>Saldo SOL keeper &amp; wallet hedge, utilisasi vault, posisi telat settle &gt; 60 detik, umur vol, equity venue. Alert ke Discord/Telegram</td></tr></tbody></table></div>
+<p>Satu proses per environment, dipilih lewat <code>PANGO_CLUSTER=devnet|mainnet</code>.</p>
+<h3 id="72-api-vercel">7.2 API (Vercel)</h3>
+<div class="table-wrap"><table><thead><tr><th>Route</th><th>Status</th><th>Perubahan</th></tr></thead><tbody><tr><td><code>GET /api/prices</code></td><td>ada</td><td>Set <code>PYTH_API_KEY</code> supaya Hermes dipakai; Coinbase cadangan tampilan saja</td></tr>
+<tr><td><code>GET /api/pyth/update?asset=</code></td><td>baru</td><td>Proxy Hermes latest update supaya API key tidak ke browser</td></tr>
+<tr><td><code>POST /api/faucet</code></td><td>baru (devnet)</td><td>500 devUSDC + 0.05 SOL kalau saldo &lt; 0.02. 1×/24 jam per wallet, 5×/24 jam per IP</td></tr>
+<tr><td><code>GET /api/activity</code>, <code>/api/book</code>, <code>/api/leaderboard</code></td><td>ada</td><td>Sumber pindah ke Postgres. <strong>Bentuk response tetap</strong> (<code>Activity</code>, <code>BookPosition</code>, <code>LeaderRow</code>)</td></tr>
+<tr><td><code>GET /api/positions?owner=</code></td><td>baru</td><td>Posisi + riwayat wallet, wick metrics, tx signature</td></tr>
+<tr><td><code>GET /api/vault</code></td><td>baru</td><td>Equity, total locked, utilisasi, exposure per aset, posisi hedge, P&amp;L vault vs hedge, nama venue, 20 order hedge terakhir dengan link Explorer</td></tr>
+<tr><td><code>POST /api/events</code></td><td>ada</td><td><strong>Dihapus</strong> di mode on-chain</td></tr></tbody></table></div>
+<h3 id="73-postgres-neon">7.3 Postgres (Neon)</h3>
+<div class="table-wrap"><table><thead><tr><th>Tabel</th><th>Isi</th></tr></thead><tbody><tr><td><code>events</code></td><td>cluster, signature, event_index, slot, block_time, program, type, data (jsonb)</td></tr>
+<tr><td><code>positions</code></td><td>semua field Position + status, close_value, settle_price, settle_publish_time, payout, open/close/settle signature</td></tr>
+<tr><td><code>wicks</code></td><td>position, worst_price, crossed_floor, perp_would_liquidate, floor_crossings, source (<code>coinbase_1m</code>)</td></tr>
+<tr><td><code>hedge_orders</code></td><td>cluster, venue, asset, side, base_qty, fill_price, fee, signature, reason (<code>rebalance</code> / <code>reduce_only</code>)</td></tr>
+<tr><td><code>hedge_snapshots</code></td><td>per menit: asset, target_hedge, hedge_position, vault_exposure_usd, venue_equity</td></tr>
+<tr><td><code>faucet_claims</code></td><td>wallet, ip_hash, amount, signature, claimed_at</td></tr>
+<tr><td><code>cursor</code></td><td>key, value</td></tr>
+<tr><td><code>leaderboard</code> (view)</td><td>per wallet: pnl, roi, trades, win_rate, avg_lev, wicks</td></tr></tbody></table></div>
+<p>Semua tabel punya kolom <code>cluster</code> supaya devnet dan mainnet bisa memakai satu database. Angka mentah disimpan sebagai <code>bigint</code>.</p>
+<p>Metrik wick (konsisten dengan <code>turbo.tsx</code> sekarang):</p>
+<ul>
+<li><code>perp_would_liquidate</code>: harga terburuk melewati <code>perpLiq(side, entry, lev)</code>.</li>
+<li><code>crossed_floor</code>: harga terburuk melewati floor.</li>
+<li><code>wick_survived</code> = <code>crossed_floor</code> <strong>dan</strong> harga settlement di sisi profit dari floor.</li>
+<li><code>floor_crossings</code>: berapa kali harga bergerak dari aman ke melewati floor.</li>
+</ul>
+<h3 id="74-environment-dan-secret">7.4 Environment dan secret</h3>
+<div class="table-wrap"><table><thead><tr><th>Variabel</th><th>Dipakai oleh</th><th>Catatan</th></tr></thead><tbody><tr><td><code>PANGO_CLUSTER</code></td><td>worker, API</td><td><code>devnet</code> / <code>mainnet</code></td></tr>
+<tr><td><code>PYTH_API_KEY</code></td><td>API, worker</td><td>Hermes butuh key sejak upgrade Pyth Core (Agu 2026)</td></tr>
+<tr><td><code>NEXT_PUBLIC_RPC_URL</code>, <code>HELIUS_RPC_URL</code></td><td>UI, API, worker</td><td>Helius (gratis dari sponsor hackathon)</td></tr>
+<tr><td><code>DATABASE_URL</code></td><td>API, worker</td><td></td></tr>
+<tr><td><code>KEEPER_KEYPAIR</code></td><td>worker</td><td>SOL untuk fee saja</td></tr>
+<tr><td><code>HEDGE_KEYPAIR</code></td><td>worker</td><td>Pemilik akun venue hedge</td></tr>
+<tr><td><code>FAUCET_KEYPAIR</code></td><td>API (devnet)</td><td>Mint authority devUSDC</td></tr>
+<tr><td><code>NEXT_PUBLIC_PROGRAM_ID</code>, <code>NEXT_PUBLIC_USDC_MINT</code>, <code>DEVPERP_PROGRAM_ID</code></td><td>semua</td><td>Per cluster</td></tr>
+<tr><td><code>PHOENIX_API_URL</code></td><td>worker (mainnet)</td><td><code>https://perp-api.phoenix.trade</code></td></tr>
+<tr><td><code>ALERT_WEBHOOK_URL</code></td><td>worker</td><td></td></tr></tbody></table></div>
+<p>Tidak ada secret di repo. Di mainnet, <code>HEDGE_KEYPAIR</code> hanya memegang treasury hedge (±$300) dan SOL fee.</p></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="8-kontrak-frontend-ringkas">8. Kontrak frontend (ringkas)</h2></div><div class="sb">
+<ol>
+<li><code>turbo.tsx</code> dipecah menjadi adapter dengan interface yang sama: <code>paperAdapter</code> (mode demo, tetap ada) dan <code>chainAdapter</code>. Cluster dipilih lewat env + toggle devnet/mainnet di UI.</li>
+<li>Quote preview dari <code>pricing.ts</code>, tapi <strong>vol diambil dari Config on-chain</strong> supaya preview sama dengan yang dibayar program.</li>
+<li>Open: update dari <code>/api/pyth/update</code> → tx <code>PythSolanaReceiver</code> + <code>open_position</code> (<code>min_q</code> = preview × 99.5%, <code>limit_price</code> = harga ± 0.5%) → satu kali sign → toast pending/confirmed/failed + link Explorer.</li>
+<li>Posisi dari <code>/api/positions</code>, cadangan <code>getProgramAccounts</code> (memcmp owner).</li>
+<li>Faucet (devnet) memanggil <code>/api/faucet</code>.</li>
+<li><strong>Panel Vault</strong> dari <code>/api/vault</code>: exposure vs hedge per aset, P&amp;L vault, venue, link tx hedge.</li>
+<li>Mainnet: banner &quot;Beta, maks $25 per posisi&quot;.</li>
+</ol></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="9-testing-dan-acceptance-criteria">9. Testing dan acceptance criteria</h2></div><div class="sb">
+<div class="table-wrap"><table><thead><tr><th>Level</th><th>Alat</th><th>Cakupan minimum</th></tr></thead><tbody><tr><td>Unit matematika</td><td><code>cargo test</code></td><td>ln/exp/sqrt/ncdf; golden vectors dari <code>pricing.ts</code></td></tr>
+<tr><td>Program <code>pango</code></td><td>LiteSVM, <code>PriceUpdateV2</code> di-mock</td><td>Semua cek 4.4 dan 4.5, termasuk kasus gagal; invariant 4.6 setelah urutan acak open/close/settle</td></tr>
+<tr><td>Program <code>devperp</code></td><td>LiteSVM</td><td>Tambah/kurang/balik posisi, fee, PnL, tolak order melanggar margin, tolak trader non-allowlist</td></tr>
+<tr><td>Hedge</td><td>LiteSVM + Phoenix asli (5.6)</td><td>Rebalance, kill switch, batas notional</td></tr>
+<tr><td>CU</td><td>log test</td><td>open dan close &lt; 400k CU</td></tr>
+<tr><td>Devnet E2E</td><td><code>scripts/e2e.ts</code></td><td>faucet → open 15m → close satu posisi → expiry → settle otomatis → hedge naik lalu turun → event di Postgres</td></tr>
+<tr><td>Manual</td><td>Phantom/Solflare</td><td>Alur demo dari wallet baru, devnet dan mainnet</td></tr></tbody></table></div>
+<p>Kasus gagal wajib: feed salah, update Partial, harga basi, conf lebar, settle sebelum expiry, settle dengan <code>prev_publish_time ≥ expiry</code>, settle di luar window, settle dua kali, close oleh non-owner, close dalam 60 detik terakhir, utilisasi penuh, side cap penuh, vol basi, slippage.</p>
+<p><strong>Definition of done devnet</strong>: wallet baru bisa faucet → open → melihat posisi → posisi ter-settle otomatis → payout masuk wallet → tx open, settle, dan hedge DevPerp terlihat di Explorer → activity, leaderboard, dan panel Vault terisi dari Postgres → wick metric muncul di Portfolio.</p>
+<p><strong>Definition of done mainnet beta</strong>: semua di atas dengan USDC asli dan limit beta, hedge tercatat sebagai order Phoenix asli, checklist 10 lolos.</p></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="10-checklist-sebelum-mainnet-beta">10. Checklist sebelum mainnet beta</h2></div><div class="sb">
+<ul>
+<li><input disabled="" type="checkbox"> Semua test program lolos, termasuk invariant dan kasus gagal.</li>
+<li><input disabled="" type="checkbox"> E2E devnet lolos minimal 20 posisi tanpa intervensi manual.</li>
+<li><input disabled="" type="checkbox"> Config mainnet sesuai tabel 4.3; dicek ulang dengan script baca Config setelah <code>initialize</code>.</li>
+<li><input disabled="" type="checkbox"> Pause diuji di mainnet (open ditolak, settle tetap jalan).</li>
+<li><input disabled="" type="checkbox"> Upgrade authority dan admin di hardware wallet / keypair offline, bukan di server.</li>
+<li><input disabled="" type="checkbox"> Akun Phoenix wallet hedge aktif, deposit kecil berhasil, order kecil manual berhasil.</li>
+<li><input disabled="" type="checkbox"> Batas hedge mainnet (5.4) aktif; kill switch diuji.</li>
+<li><input disabled="" type="checkbox"> Biaya deploy siap: ±3–5 SOL (cek ukuran <code>.so</code> setelah build), plus SOL fee keeper.</li>
+<li><input disabled="" type="checkbox"> Banner beta + disclaimer di UI.</li>
+</ul></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="11-rencana-eksekusi">11. Rencana eksekusi</h2></div><div class="sb">
+<p>Asumsi: <strong>minimal tiga jalur paralel</strong> (Contract, Backend/Hedge, Frontend). Dengan satu orang, rencana ini tidak muat; potong sesuai urutan di 11.2. Jam dalam WIB.</p>
+<h3 id="111-jadwal">11.1 Jadwal</h3>
+<div class="table-wrap"><table><thead><tr><th>Fase</th><th>Waktu</th><th>Output</th><th>Jalur</th></tr></thead><tbody><tr><td>P0 Spike</td><td>Sen 15:00–19:00</td><td>Anchor workspace (<code>programs/pango</code>, <code>programs/devperp</code>); program kosong di devnet; post update Pyth <code>Full</code> historis di devnet dan cek rule strict pada 20 timestamp; latensi open dari browser; cek onboarding/invite Phoenix untuk wallet baru; fixture LiteSVM Phoenix bisa jalan</td><td>Contract + Backend</td></tr>
+<tr><td>P1 Matematika</td><td>Sen 17:00–23:00</td><td>Modul fixed-point, golden vectors lolos, angka CU</td><td>Contract</td></tr>
+<tr><td>P2 Program <code>pango</code></td><td>Sen 21:00 – Sel 06:00</td><td>Instruksi MVP, event, test. Deploy devnet, <code>initialize</code>, devUSDC, fund vault</td><td>Contract</td></tr>
+<tr><td>P3 Worker + API</td><td>Sen 19:00 – Sel 10:00</td><td>Settle, indexer, vol, health di-host; Postgres; faucet; pyth proxy; API dari Postgres</td><td>Backend</td></tr>
+<tr><td>P4 Program <code>devperp</code></td><td>Sel 06:00–12:00</td><td>Instruksi 6.3 + test, deploy devnet, fund treasury</td><td>Contract</td></tr>
+<tr><td>P5 Hedge</td><td>Sel 08:00–14:00</td><td><code>HedgeVenue</code> + <code>DevPerpVenue</code> + <code>ShadowVenue</code> + <code>PhoenixVenue</code>; loop hedge di devnet; test Phoenix di LiteSVM</td><td>Backend</td></tr>
+<tr><td>P6 Frontend</td><td>Sel 06:00–16:00</td><td><code>chainAdapter</code>, open/close, posisi dari chain, faucet, panel Vault, wick receipt</td><td>Frontend</td></tr>
+<tr><td>P7 Mainnet beta</td><td>Sel 16:00–22:00</td><td>Hanya kalau G3 lolos: checklist 10, deploy, fund, hedge Phoenix live</td><td>Contract + Backend</td></tr>
+<tr><td>P8 Freeze &amp; submit</td><td>Sel 20:00 – Rab 03:00</td><td>Submit versi awal 20:00 (masih bisa diedit), seed posisi nyata, video, README, submit final paling lambat 03:00</td><td>Semua</td></tr></tbody></table></div>
+<h3 id="112-gate-dan-urutan-pemotongan">11.2 Gate dan urutan pemotongan</h3>
+<div class="table-wrap"><table><thead><tr><th>Gate</th><th>Kapan</th><th>Syarat</th><th>Kalau gagal</th></tr></thead><tbody><tr><td>G0</td><td>Sen 19:00</td><td>Post <code>Full</code> di devnet berhasil, rule strict terbukti</td><td>Open pakai Partial; settle tetap Full</td></tr>
+<tr><td>G1</td><td>Sen 23:00</td><td>Golden vectors lolos, CU &lt; 400k</td><td>Kurangi presisi <code>ln</code>/<code>exp</code>, atau signed quote (D1 dibalik)</td></tr>
+<tr><td>G2</td><td>Sel 06:00</td><td>Open + settle via script di devnet</td><td><strong>Plan B</strong>: UI tetap paper; program ditunjukkan lewat test dan tx devnet, dijelaskan jujur. Hedge dan mainnet dibatalkan</td></tr>
+<tr><td>G2b</td><td>Sel 12:00</td><td>DevPerp jalan di devnet</td><td>Devnet hedge pakai <code>ShadowVenue</code>, DevPerp dibuang</td></tr>
+<tr><td>G3</td><td>Sel 16:00</td><td>E2E devnet dari browser lolos</td><td>Mainnet beta dibatalkan; Phoenix tampil lewat <code>ShadowVenue</code> + test LiteSVM</td></tr>
+<tr><td>G4</td><td>Sel 22:00</td><td>Feature freeze</td><td>Hanya bug fix setelah ini</td></tr></tbody></table></div>
+<p>Kalau tertinggal, potong dengan urutan ini: <strong>mainnet beta → DevPerp (ganti Shadow) → test Phoenix LiteSVM → close early → wick metric</strong>. Loop inti devnet tidak pernah dipotong.</p></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="12-risiko">12. Risiko</h2></div><div class="sb">
+<div class="table-wrap"><table><thead><tr><th>Risiko</th><th>Dampak</th><th>Mitigasi</th></tr></thead><tbody><tr><td>CU Black-Scholes terlalu besar</td><td>Open gagal</td><td>Ukur di P1; normalisasi terhadap S; fallback signed quote (G1)</td></tr>
+<tr><td>Posting Pyth <code>Full</code> lambat di browser</td><td>Harga basi, UX buruk</td><td>Ukur di P0; fallback Partial untuk open (G0)</td></tr>
+<tr><td>Stale price saat open (sampai 10–15 detik)</td><td>Edge kecil untuk trader</td><td>Vol markup, slippage guard; disebut sebagai known limitation</td></tr>
+<tr><td>Vol dikontrol keeper</td><td>Trust assumption</td><td>Batas nilai + batas perubahan; disebut jujur</td></tr>
+<tr><td>Wallet baru butuh invite Phoenix</td><td>Mainnet hedge tertunda</td><td>Cek di P0; fallback <code>ShadowVenue</code></td></tr>
+<tr><td>Bug hedge menguras treasury mainnet</td><td>Kehilangan ±$300</td><td>Batas notional $750, leverage ≤ 3x, kill switch, order rate limit</td></tr>
+<tr><td>Program mainnet belum diaudit</td><td>Dana user</td><td>Limit $25/posisi, vault ±$1.500, pause, checklist 10, label beta</td></tr>
+<tr><td>Worker mati selama judging</td><td>Posisi tidak settle, hedge basi</td><td>Host terkelola + alert; settle permissionless; solvency tidak bergantung hedge (D7)</td></tr>
+<tr><td>Devnet RPC bermasalah saat demo</td><td>Demo gagal</td><td>Helius RPC, priority fee, retry blockhash; posisi demo dibuka sebelum rekaman</td></tr>
+<tr><td>Scope terlalu besar untuk 37 jam</td><td>Tidak ada yang selesai</td><td>Gate keras + urutan pemotongan 11.2</td></tr></tbody></table></div></div></section>
+<section class="frame doc-section"><div class="sh"><h2 id="13-pertanyaan-untuk-reviewer">13. Pertanyaan untuk reviewer</h2></div><div class="sb">
+<ol>
+<li>Siapa memegang jalur Contract, Backend/Hedge, dan Frontend? Kalau kurang dari tiga orang, mainnet beta sebaiknya langsung dicoret.</li>
+<li>Limit mainnet beta (5–25 USDC per posisi, vault ±1.500 USDC, treasury hedge ±300 USDC) oke? Siapa yang menyediakan dananya, plus ±3–5 SOL untuk deploy?</li>
+<li><code>open_max_age_s</code> 15 detik (devnet) dan 10 detik (mainnet) oke?</li>
+<li><code>PYTH_API_KEY</code>, Neon, Railway/Fly, dan Helius sudah ada?</li>
+<li>Wallet hedge Phoenix: siapa yang mengurus onboarding (dan invite, kalau dibutuhkan)?</li>
+<li>Wick metric dari Coinbase 1m dapat diterima untuk hackathon?</li>
+</ol>
+</div></section></main>
+</div>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+mermaid.initialize({
+  startOnLoad: true,
+  securityLevel: "loose",
+  theme: "base",
+  themeVariables: {
+    background: "#000000",
+    primaryColor: "#0d0e10",
+    primaryTextColor: "#f4f4f6",
+    primaryBorderColor: "#2a2c31",
+    secondaryColor: "#060607",
+    tertiaryColor: "#16171a",
+    lineColor: "#8a8f98",
+    textColor: "#f4f4f6",
+    mainBkg: "#0d0e10",
+    nodeBorder: "#2a2c31",
+    clusterBkg: "#060607",
+    clusterBorder: "#2a2c31",
+    edgeLabelBackground: "#0d0e10",
+    fontFamily: "Mona Sans, Helvetica Neue, Helvetica, Arial, sans-serif",
+    fontSize: "14px",
+    actorBkg: "#0d0e10",
+    actorBorder: "#2a2c31",
+    actorTextColor: "#f4f4f6",
+    actorLineColor: "#8a8f98",
+    signalColor: "#d8dbe0",
+    signalTextColor: "#f4f4f6",
+    labelBoxBkgColor: "#16171a",
+    labelBoxBorderColor: "#2a2c31",
+    labelTextColor: "#d8dbe0",
+    loopTextColor: "#f4f4f6",
+    noteBkgColor: "rgba(255, 107, 19, 0.1)",
+    noteBorderColor: "rgba(255, 107, 19, 0.4)",
+    noteTextColor: "#f4f4f6",
+    activationBkgColor: "#16171a",
+    activationBorderColor: "#ff6b13",
+    sequenceNumberColor: "#ffffff"
+  },
+  flowchart: { htmlLabels: true, useMaxWidth: true, nodeSpacing: 12, rankSpacing: 32, padding: 4, curve: "linear" },
+  sequence: { useMaxWidth: true, mirrorActors: false, width: 120, actorMargin: 12, messageMargin: 8, boxMargin: 4 }
+});
+</script>
+<script>
+(function () {
+  var sections = Array.prototype.slice.call(document.querySelectorAll(".doc-section"));
+  var links = Array.prototype.slice.call(document.querySelectorAll(".toc a"));
+  if (!sections.length || !links.length || !("IntersectionObserver" in window)) return;
+  function activate(id) {
+    links.forEach(function (link) { link.classList.toggle("active", link.getAttribute("href") === "#" + id); });
+  }
+  function update() {
+    var active = null;
+    sections.forEach(function (section) {
+      if (section.getBoundingClientRect().top <= 150) active = section;
+    });
+    if (!active) active = sections[0];
+    var heading = active.querySelector("h2");
+    if (heading) activate(heading.id);
+  }
+  var observer = new IntersectionObserver(update, { rootMargin: "-80px 0px -45% 0px", threshold: [0, 0.08, 0.3] });
+  sections.forEach(function (section) { observer.observe(section); });
+  var queued = false;
+  window.addEventListener("scroll", function () {
+    if (queued) return;
+    queued = true;
+    window.requestAnimationFrame(function () { queued = false; update(); });
+  }, { passive: true });
+  update();
+})();
+</script>
+</body>
+</html>
