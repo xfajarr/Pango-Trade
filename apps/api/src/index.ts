@@ -1,6 +1,8 @@
 import { serve } from '@hono/node-server';
 import pg from 'pg';
-import { createApp, normalizeAuthChainId, normalizeAuthOrigin } from './app.js';
+import { createApp } from './app.js';
+import { normalizeAuthChainId, normalizeAuthOrigin } from './auth/config.js';
+import { pruneExpiredAuth } from './auth/store.js';
 
 const databaseUrl = process.env.DATABASE_URL?.trim();
 const authOrigin = process.env.AUTH_ORIGIN?.trim();
@@ -24,11 +26,7 @@ const app = createApp(auth);
 
 if (auth) {
   const maintenance = setInterval(() => {
-    void (async () => {
-      await auth.pool.query("DELETE FROM auth_rate_limits WHERE bucket < now() - interval '5 minutes'");
-      await auth.pool.query('DELETE FROM auth_challenges WHERE expires_at <= now()');
-      await auth.pool.query("DELETE FROM auth_sessions WHERE expires_at <= now() OR revoked_at < now() - interval '7 days'");
-    })().catch(() => console.error('Auth maintenance failed'));
+    void pruneExpiredAuth(auth.pool).catch(() => console.error('Auth maintenance failed'));
   }, 60 * 60 * 1000);
   maintenance.unref();
 }

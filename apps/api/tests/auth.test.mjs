@@ -162,7 +162,10 @@ test('origin, content type, browser cookie, malformed and wrong proof denials', 
   const issued = await challenge(fixture.walletAddress);
   const proof = signedProof(issued.body.input, fixture.privateKey);
   const verifyBody = { challengeId: issued.body.challengeId, walletAddress: fixture.walletAddress, ...proof };
-  assert.equal((await request('/api/auth/verify', { body: verifyBody })).status, 401);
+  const noCookie = await request('/api/auth/verify', { body: verifyBody });
+  assert.equal(noCookie.status, 401);
+  assert.equal(noCookie.headers.get('cache-control'), 'no-store');
+  assert.equal((await noCookie.json()).error, 'Invalid or expired sign-in request');
   const wrongCookie = `pango_challenge=${randomBytes(32).toString('base64url')}`;
   assert.equal((await request('/api/auth/verify', { body: verifyBody, cookie: wrongCookie })).status, 401);
   assert.equal((await request('/api/auth/verify', { body: { ...verifyBody, signedMessage: '!!!!' }, cookie: cookieValue(issued.response, 'pango_challenge') })).status, 400);
