@@ -16,4 +16,10 @@ pub enum OracleError {
     WideConfidence,
     #[msg("Price cannot be represented in 6-decimal USD units")]
     InvalidScale,
+    #[msg("Expiry timestamp must be positive")]
+    InvalidExpiry,
+    #[msg("Position has not reached its expiry")]
+    NotExpired,
+    #[msg("Price update does not cover the position's expiry")]
+    ExpiryNotCovered,
 }

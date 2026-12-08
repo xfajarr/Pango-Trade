@@ -5,6 +5,7 @@ pub(super) const MAX_FUTURE_SKEW_SECONDS: i64 = 2;
 pub(super) const MAX_CONFIDENCE_BPS: u128 = 100;
 pub(super) const BASIS_POINTS: u128 = 10_000;
 pub(super) const USD_DECIMALS: i32 = 6;
+pub(super) const MAX_EXPIRY_UPDATE_DELAY_SECONDS: i64 = 60;
 
 pub(super) const fn pyth_feed_id(market: OracleMarket) -> [u8; 32] {
     match market {

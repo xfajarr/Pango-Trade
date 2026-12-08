@@ -12,7 +12,7 @@ const receiver = new PublicKey(fixture.receiver);
 const programPath = fileURLToPath(new URL('../../../target/deploy/pango.so', import.meta.url));
 const coder = new anchor.BorshInstructionCoder(idl);
 
-function readPrice(market, accountMarket, { owner = receiver, age = 0, corruptDiscriminator = false } = {}) {
+function readPrice(market, accountMarket, { owner = receiver, age = 0, corruptDiscriminator = false, expiry } = {}) {
   const snapshot = fixture.markets[accountMarket];
   const address = new PublicKey(snapshot.address);
   const data = Buffer.from(snapshot.data, 'base64');
@@ -32,24 +32,39 @@ function readPrice(market, accountMarket, { owner = receiver, age = 0, corruptDi
   const ix = new TransactionInstruction({
     programId,
     keys: [{ pubkey: address, isSigner: false, isWritable: false }],
-    data: coder.encode('read_price', { market: { [market]: {} } }),
+    data: expiry === undefined
+      ? coder.encode('read_price', { market: { [market]: {} } })
+      : coder.encode('read_expiry_price', { market: { [market]: {} }, expiry: new anchor.BN(expiry) }),
   });
   const tx = new Transaction({ feePayer: payer.publicKey, recentBlockhash: svm.latestBlockhash() }).add(ix);
   tx.sign(payer);
   return svm.sendTransaction(tx);
 }
 
+function assertPrice(result, expectedMicroUsd) {
+  assert.ok(!(result instanceof FailedTransactionMetadata), result.toString());
+  const returned = result.returnData();
+  assert.equal(new PublicKey(returned.programId()).toBase58(), programId.toBase58());
+  const data = Buffer.from(returned.data());
+  assert.equal(data.length, 8);
+  assert.equal(data.readBigUInt64LE(), BigInt(expectedMicroUsd));
+}
+
 for (const [market, snapshot] of Object.entries(fixture.markets)) {
   test(`reads the real Devnet ${market} snapshot in the SVM`, () => {
-    const result = readPrice(market, market);
-    assert.ok(!(result instanceof FailedTransactionMetadata), result.toString());
-    const returned = result.returnData();
-    assert.equal(new PublicKey(returned.programId()).toBase58(), programId.toBase58());
-    const data = Buffer.from(returned.data());
-    assert.equal(data.length, 8);
-    assert.equal(data.readBigUInt64LE(), BigInt(snapshot.expectedMicroUsd));
+    assertPrice(readPrice(market, market), snapshot.expectedMicroUsd);
   });
 }
+
+const sol = fixture.markets.SolUsd;
+
+test('reads the exact historical SOL update after a delayed settlement', () => {
+  assertPrice(readPrice('SolUsd', 'SolUsd', { age: 3600, expiry: sol.publishTime }), sol.expectedMicroUsd);
+});
+
+test('rejects a later update that does not bracket expiry', () => {
+  assertRejected(readPrice('SolUsd', 'SolUsd', { age: 3600, expiry: sol.publishTime - 1 }), 6009, 'ExpiryNotCovered');
+});
 
 function assertRejected(result, code, name) {
   assert.ok(result instanceof FailedTransactionMetadata, `expected ${name} (${code})`);

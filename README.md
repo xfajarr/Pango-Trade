@@ -98,6 +98,8 @@ On devnet, the shard-0 price-update accounts (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmw
 
 Run the SBF integration tests with `pnpm build:program` followed by `pnpm --filter @pango/sdk test:oracle`. LiteSVM loads the compiled binary and pinned public Devnet Pyth account snapshots (recorded at slot 530696549), with the clock set to the snapshot time. The suite runs offline and never deploys or posts an oracle update.
 
+`read_expiry_price(market, expiry)` is the shared settlement gate for Perps and Fade: it accepts only the fully verified Pyth update that first covers the expiry — previous publish time strictly before expiry, publish time at or after it, and at most 60 seconds late. Keeper delay is fine, but a publish ahead of the chain clock or later than the cap is rejected, and there is no fallback to a latest or paper price. It only reads; it does not open, settle, or move tokens, and real position instructions will bind expiry and market from on-chain state rather than transaction arguments.
+
 ## Data sources
 
 - `/api/prices`: BTC/ETH/SOL snapshots. CoinGecko Analyst (`COINGECKO_PRO_API_KEY`) is preferred when configured; otherwise (or when an Analyst quote is missing/stale) each symbol falls back to a real Hyperliquid L2 best-bid/ask midpoint, and every quote carries its own `source` and `publishTime`. A quote is fresh for 90s; if both upstreams fail the route keeps last-known values (stale, still timestamped) or returns 503. These simulated marks drive paper positions — on-chain settlement design is unchanged.

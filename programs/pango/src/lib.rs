@@ -23,6 +23,19 @@ pub mod pango {
             Clock::get()?.unix_timestamp,
         )
     }
+
+    pub fn read_expiry_price(
+        ctx: Context<ReadPrice>,
+        market: OracleMarket,
+        expiry: i64,
+    ) -> Result<u64> {
+        oracle::read_expiry_price(
+            &ctx.accounts.price_update,
+            market,
+            expiry,
+            Clock::get()?.unix_timestamp,
+        )
+    }
 }
 
 #[derive(Accounts)]
