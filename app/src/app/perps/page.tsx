@@ -207,7 +207,6 @@ export default function PerpsPage() {
                   <>
                     <div className="stat"><span>Scenario</span><span>{activeScen.title}</span></div>
                     <div className="stat"><span>Next in</span><span className="num">{countdown(scenLeft)}</span></div>
-                    <div className="stat hide-s"><span>Sim oracle</span><span>{oracle ? (ready ? `${oracleAge}s old` : "Stale") : "Connecting"}</span></div>
                   </>
                 ) : (<>
                 <div className="stat"><span>24h change</span><span className={ch >= 0 ? "up" : "down"}>{m.ready ? pct(ch, 2) : <Skel w={48} />}</span></div>
@@ -215,9 +214,7 @@ export default function PerpsPage() {
                 <div className="stat hide-s hide-l"><span>24h low</span><span>{c ? px(asset, c.low24h) : <Skel />}</span></div>
                 <div className="stat hide-s hide-l"><span>24h vol</span><span>{c ? compact(c.volume24h) : <Skel />}</span></div>
                 <div className="stat hide-s"><span title="Realized volatility, 7 days">Vol 7d</span><span>{(m.vol * 100).toFixed(0)}%</span></div>
-                {chain ? (
-                  <div className="stat hide-s"><span title="The price the program uses: Pyth, verified on-chain">Pyth oracle</span><span>{oracle ? (ready ? `${oracleAge}s old` : "Stale") : "Connecting"}</span></div>
-                ) : (
+                {!chain && (
                   <div className="stat hide-s"><span>Paper price feed</span><span>{m.ready && quoteSource ? MARKET_SOURCE_LABELS[quoteSource] : m.price > 0 ? "Delayed" : "Connecting"}</span></div>
                 )}
                 </>)}
