@@ -3,6 +3,7 @@ import { pangoProgramId } from './index.js';
 
 export const MARKETS = ['SolUsd', 'BtcUsd', 'EthUsd'] as const;
 export type Market = (typeof MARKETS)[number];
+export type AnyMarket = Market | 'SolSim';
 export const MARKET_SYMBOL: Record<Market, 'SOL' | 'BTC' | 'ETH'> = { SolUsd: 'SOL', BtcUsd: 'BTC', EthUsd: 'ETH' };
 
 export const PYTH_FEEDS: Record<Market, { id: string; account: PublicKey }> = {
@@ -31,6 +32,7 @@ export const DURATIONS = [
   { index: 1, label: '1h', seconds: 3_600, maxLeverage: 25 },
   { index: 2, label: '4h', seconds: 14_400, maxLeverage: 20 },
   { index: 3, label: '1d', seconds: 86_400, maxLeverage: 10 },
+  { index: 4, label: '2m', seconds: 120, maxLeverage: 50 },
 ] as const;
 
 export const CLOSE_CUTOFF_SECONDS = 60;
@@ -54,8 +56,8 @@ export const positionAddress = (owner: PublicKey, nonce: bigint | number) =>
 export const fadeAddress = (position: PublicKey, fader: PublicKey, nonce: bigint | number) =>
   PublicKey.findProgramAddressSync([seed('fade'), position.toBuffer(), fader.toBuffer(), u64(nonce)], pangoProgramId)[0];
 
-export const marketArg = (m: Market) => ({ [m[0].toLowerCase() + m.slice(1)]: {} }) as never;
-export const marketOf = (v: object): Market => {
+export const marketArg = (m: AnyMarket) => ({ [m[0].toLowerCase() + m.slice(1)]: {} }) as never;
+export const marketOf = (v: object): AnyMarket => {
   const k = Object.keys(v)[0];
-  return (k[0].toUpperCase() + k.slice(1)) as Market;
+  return (k[0].toUpperCase() + k.slice(1)) as AnyMarket;
 };

@@ -11,3 +11,4 @@ export function createPangoProgram(provider: Provider): Program<Pango> {
   return new Program(pangoIdl, provider);
 }
 export * from './devnet.js';
+export * from './sim.js';

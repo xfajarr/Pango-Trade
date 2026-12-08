@@ -427,6 +427,66 @@ export type Pango = {
       ]
     },
     {
+      "name": "initSimOracle",
+      "discriminator": [
+        3,
+        242,
+        2,
+        186,
+        13,
+        189,
+        52,
+        198
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "program",
+          "address": "7ENCBUJDm1Pc12oK6pFZ3UvjRuDgTxLfFTwFmY6NqWZo"
+        },
+        {
+          "name": "programData"
+        },
+        {
+          "name": "simOracle",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  105,
+                  109,
+                  95,
+                  111,
+                  114,
+                  97,
+                  99,
+                  108,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "authority",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
       "name": "initializeVault",
       "discriminator": [
         48,
@@ -863,6 +923,60 @@ export type Pango = {
       "returns": "u64"
     },
     {
+      "name": "setSimPrices",
+      "discriminator": [
+        142,
+        66,
+        83,
+        67,
+        186,
+        247,
+        238,
+        189
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "simOracle",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  105,
+                  109,
+                  95,
+                  111,
+                  114,
+                  97,
+                  99,
+                  108,
+                  101
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "start",
+          "type": "i64"
+        },
+        {
+          "name": "prices",
+          "type": {
+            "vec": "u64"
+          }
+        }
+      ]
+    },
+    {
       "name": "settlePosition",
       "discriminator": [
         33,
@@ -1117,6 +1231,19 @@ export type Pango = {
       ]
     },
     {
+      "name": "simOracle",
+      "discriminator": [
+        237,
+        49,
+        101,
+        64,
+        21,
+        59,
+        47,
+        89
+      ]
+    },
+    {
       "name": "vault",
       "discriminator": [
         211,
@@ -1342,6 +1469,16 @@ export type Pango = {
       "code": 6304,
       "name": "fadeAlreadyClaimed",
       "msg": "Fade has already been claimed"
+    },
+    {
+      "code": 6400,
+      "name": "notSimAuthority",
+      "msg": "Only the sim oracle authority can publish sim prices"
+    },
+    {
+      "code": 6401,
+      "name": "invalidSimPrices",
+      "msg": "Sim prices must be new, past, positive and at most 64 per call"
     }
   ],
   "types": [
@@ -1505,6 +1642,9 @@ export type Pango = {
           },
           {
             "name": "ethUsd"
+          },
+          {
+            "name": "solSim"
           }
         ]
       }
@@ -1826,6 +1966,63 @@ export type Pango = {
       }
     },
     {
+      "name": "simEntry",
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "time",
+            "type": "i64"
+          },
+          {
+            "name": "price",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "simOracle",
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "latestTime",
+            "type": "i64"
+          },
+          {
+            "name": "latestPrice",
+            "type": "u64"
+          },
+          {
+            "name": "entries",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "simEntry"
+                  }
+                },
+                512
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "spreadSide",
       "type": {
         "kind": "enum",
@@ -1871,9 +2068,6 @@ export type Pango = {
           },
           {
             "name": "volBps",
-            "docs": [
-              "Annualized volatility per `OracleMarket`, all refreshed together."
-            ],
             "type": {
               "array": [
                 "u32",
