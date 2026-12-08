@@ -1,7 +1,10 @@
 use anchor_lang::prelude::*;
 use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
+mod market;
 mod oracle;
+
+pub use market::OracleMarket;
 
 declare_id!("7ENCBUJDm1Pc12oK6pFZ3UvjRuDgTxLfFTwFmY6NqWZo");
 
@@ -13,8 +16,12 @@ pub mod pango {
         Ok(())
     }
 
-    pub fn read_sol_price(ctx: Context<ReadSolPrice>) -> Result<u64> {
-        oracle::read_sol_price(&ctx.accounts.price_update, Clock::get()?.unix_timestamp)
+    pub fn read_price(ctx: Context<ReadPrice>, market: OracleMarket) -> Result<u64> {
+        oracle::read_price(
+            &ctx.accounts.price_update,
+            market,
+            Clock::get()?.unix_timestamp,
+        )
     }
 }
 
@@ -22,6 +29,6 @@ pub mod pango {
 pub struct Ping {}
 
 #[derive(Accounts)]
-pub struct ReadSolPrice<'info> {
+pub struct ReadPrice<'info> {
     pub price_update: Account<'info, PriceUpdateV2>,
 }
