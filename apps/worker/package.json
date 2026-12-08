@@ -1,0 +1,21 @@
+{
+  "name": "@pango/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node src/setup.ts",
+    "start": "node src/keeper.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@coral-xyz/anchor": "0.32.1",
+    "@pango/sdk": "workspace:*",
+    "@pythnetwork/pyth-solana-receiver": "0.17.0",
+    "@solana/spl-token": "0.4.15",
+    "@solana/web3.js": "1.98.4"
+  }
+}

@@ -5,7 +5,6 @@ node_modules/
 /.anchor/
 /test-ledger/
 **/dist/
-/packages/sdk/src/generated/
 **/*.keypair.json
 **/keypair*.json
 .env

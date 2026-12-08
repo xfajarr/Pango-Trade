@@ -12,19 +12,22 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
-    "hono": "4.13.23",
     "@hono/node-server": "2.1.11",
-    "pg": "8.23.1",
-    "bs58": "6.0.0",
+    "@pango/sdk": "workspace:*",
+    "@solana/spl-token": "0.4.15",
     "@solana/wallet-standard-features": "1.5.0",
     "@solana/wallet-standard-util": "1.2.0",
+    "@solana/web3.js": "1.98.4",
+    "bs58": "6.0.0",
     "drizzle-orm": "0.45.4",
+    "hono": "4.13.23",
+    "pg": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
     "@types/node": "^24",
     "@types/pg": "^8.23.1",
-    "drizzle-kit": "0.31.11"
+    "drizzle-kit": "0.31.11",
+    "typescript": "^5.9.3"
   }
 }

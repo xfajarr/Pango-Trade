@@ -10,3 +10,4 @@ export const pangoProgramId = new PublicKey(pangoIdl.address);
 export function createPangoProgram(provider: Provider): Program<Pango> {
   return new Program(pangoIdl, provider);
 }
+export * from './devnet.js';
