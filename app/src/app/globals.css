@@ -716,3 +716,7 @@ body:has(.landing) main { padding-bottom: 0; }
   .pos-v2 td.pc-act .close-btn { width: 100%; background: var(--down-soft); padding: 10px; }
 }
 @media (max-width: 760px) { .pos-v2 td .chip { justify-self: start; } }
+
+.sim-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; border-bottom: 1px solid var(--line, #1b1c20); }
+.sim-controls .seg button { white-space: nowrap; }
+.sim-controls small { font-size: 13px; }

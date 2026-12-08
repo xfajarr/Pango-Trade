@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/api/auth/:path*", destination: `${upstream.origin}/api/auth/:path*` },
       { source: "/api/faucet", destination: `${upstream.origin}/api/faucet` },
+      { source: "/api/sim", destination: `${upstream.origin}/api/sim` },
     ];
   },
   images: {

@@ -23,7 +23,8 @@ import { Skel } from "@/components/Skel";
 import { TxLink } from "@/components/TxLink";
 import { DOLLAR_LABEL } from "@/state/context";
 import { usePythTicks } from "@/lib/usePythTicks";
-import { simScenarioAt } from "@pango/sdk";
+import { SIM_SCENARIOS, simScenarioAt } from "@pango/sdk";
+import { useSimControl } from "@/lib/useSimControl";
 
 const FAST_TFS = [
   { g: 1, label: "1s" },
@@ -62,7 +63,8 @@ export default function PerpsPage() {
 
   const [asset, setAssetState] = useState<Asset>("SOL");
   const [tfPick, setTfPick] = useState<{ key: string; g: number } | null>(null);
-  const [chartMode, setChartMode] = useState<ChartMode>("candle");
+  const [modePick, setModePick] = useState<ChartMode | null>(null);
+  const [simBusy, setSimBusy] = useState(false);
   const [chartView, setChartView] = useState<"chart" | "live">("chart");
   const sim = asset === "SIM";
   const durations = sim ? SIM_DURATIONS : DURATIONS;
@@ -102,8 +104,18 @@ export default function PerpsPage() {
   const pythTicks = usePythTicks(asset, !!chain && !sim);
   const ticks = sim ? simTicks : pythTicks;
   const tfs = sim ? FAST_TFS : TFS;
-  const scen = simScenarioAt(Math.floor(now / 1000));
-  const nextScen = simScenarioAt(scen.start + scen.left).scenario;
+  const simControl = useSimControl(sim);
+  const fallbackScen = simScenarioAt(Math.floor(now / 1000));
+  const simList = simControl.state?.scenarios ?? SIM_SCENARIOS;
+  const activeScen = simControl.state?.scenario ?? fallbackScen.scenario;
+  const scenLeft = simControl.state ? Math.max(0, simControl.state.endsAt * 1000 - now) : fallbackScen.left * 1000;
+  const activeIdx = simList.findIndex((x) => x.id === activeScen.id);
+  const nextScen = simList[(activeIdx + 1) % simList.length] ?? activeScen;
+  const startScenario = async (id: string) => {
+    setSimBusy(true);
+    const r = await simControl.start(id).finally(() => setSimBusy(false));
+    if (!r.ok) toast(r.error, undefined, "down");
+  };
   const c = coin(asset);
   const oracle = chain?.oracle[asset];
   const oracleAge = oracle ? Math.max(0, Math.round(now / 1000 - oracle.publishTime)) : Infinity;
@@ -126,6 +138,8 @@ export default function PerpsPage() {
   const autoTf = autoTimeframe(secondsLeft, sim);
   const timeframe = tfPick && tfPick.key === focusKey && tfs.some((t) => t.g === tfPick.g) ? tfPick.g : tfs.some((t) => t.g === autoTf) ? autoTf : tfs[0].g;
   const setTimeframe = (g: number) => setTfPick({ key: focusKey, g });
+  const chartMode: ChartMode = modePick ?? (timeframe === 1 ? "line" : "candle");
+  const setChartMode = (m: ChartMode) => setModePick(m);
   const segFrom = viewFrom ?? 0;
   const segTo = viewTo ?? 0;
   const segFloor = mine ? mine.floor : q.floor;
@@ -188,8 +202,8 @@ export default function PerpsPage() {
                 <div className="bigpx">{m.price > 0 ? px(asset, m.price) : <Skel w={90} />}</div>
                 {sim ? (
                   <>
-                    <div className="stat"><span>Scenario</span><span>{scen.scenario.title}</span></div>
-                    <div className="stat"><span>Next in</span><span className="num">{countdown(scen.left * 1000)}</span></div>
+                    <div className="stat"><span>Scenario</span><span>{activeScen.title}</span></div>
+                    <div className="stat"><span>Next in</span><span className="num">{countdown(scenLeft)}</span></div>
                     <div className="stat hide-s"><span>Sim oracle</span><span>{oracle ? (ready ? `${oracleAge}s old` : "Stale") : "Connecting"}</span></div>
                   </>
                 ) : (<>
@@ -227,10 +241,22 @@ export default function PerpsPage() {
             </div>
             {sim && (
               <div className="sim-banner" role="status">
-                <b>{scen.scenario.title}</b>
-                <span>{scen.scenario.blurb}</span>
-                <span className="num">Next: {nextScen.title} in {countdown(scen.left * 1000)}</span>
+                <b>{activeScen.title}</b>
+                <span>{activeScen.blurb}</span>
+                <span className="num">Next: {nextScen.title} in {countdown(scenLeft)}</span>
                 <small>Simulated price on devnet. Positions, payouts and settlement are real on-chain.</small>
+              </div>
+            )}
+            {sim && (
+              <div className="sim-controls">
+                <Slide className="seg">
+                  {simList.map((x) => (
+                    <button key={x.id} type="button" aria-pressed={x.id === activeScen.id} disabled={simBusy || !simControl.state} onClick={() => startScenario(x.id)} title={x.blurb}>
+                      {x.title}
+                    </button>
+                  ))}
+                </Slide>
+                <small className="muted">{simControl.state ? "Scenarios move the shared devnet sim price for everyone." : "Scenario controls are offline; the schedule runs on its own."}</small>
               </div>
             )}
             <div className="chart-box">
