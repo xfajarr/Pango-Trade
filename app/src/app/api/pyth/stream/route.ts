@@ -17,7 +17,32 @@ export async function GET(req: Request) {
     cache: "no-store",
   }).catch(() => null);
   if (!upstream?.ok || !upstream.body) return Response.json({ error: "Pyth stream unavailable" }, { status: 502 });
-  return new Response(upstream.body, {
-    headers: { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" },
+  const source = upstream.body;
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      controller.enqueue(new TextEncoder().encode("retry: 1000\n\n"));
+      const reader = source.getReader();
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          controller.enqueue(value);
+        }
+      } catch {
+      } finally {
+        controller.close();
+      }
+    },
+    cancel() {
+      void source.cancel();
+    },
+  });
+  return new Response(body, {
+    headers: {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache, no-transform",
+      "x-accel-buffering": "no",
+      connection: "keep-alive",
+    },
   });
 }
