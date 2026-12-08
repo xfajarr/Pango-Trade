@@ -52,6 +52,8 @@ const snap = (ms: number, g: number) => (Math.floor(ms / 1000 / g) * g) as UTCTi
 
 const MAX_FUTURE_BARS = 600;
 
+const NONE: never[] = [];
+
 function setBars(candleSeries: ISeriesApi<"Candlestick"> | null, lineSeries: ISeriesApi<"Line"> | null, candles: Candle[], g: number, until?: number) {
   const future: { time: UTCTimestamp }[] = [];
   const last = candles[candles.length - 1];
@@ -86,11 +88,11 @@ interface Edge {
 export function PriceChart({
   asset,
   granularity,
-  levels = [],
-  segments = [],
+  levels = NONE,
+  segments = NONE,
   viewFrom,
   viewTo,
-  marks = [],
+  marks = NONE,
   fit = false,
   ticks,
   mode = "candle",
@@ -263,7 +265,7 @@ export function PriceChart({
 
   useEffect(() => {
     if (!segments.length) {
-      setEdges([]);
+      setEdges((prev) => (prev.length ? [] : prev));
       return;
     }
     const measure = () => {
