@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { serve } from '@hono/node-server';
+import { Connection, Keypair } from '@solana/web3.js';
 import { createApp, type AuthConfig } from './app.js';
 import { normalizeAuthChainId, normalizeAuthOrigin } from './auth/config.js';
 import { pruneExpiredAuth } from './auth/store.js';
@@ -21,7 +23,16 @@ const chainId = normalizeAuthChainId(authChainId);
 const pool = databaseUrl ? createPool(databaseUrl) : undefined;
 const auth: AuthConfig | undefined = pool && origin ? { db: createDb(pool), origin, chainId } : undefined;
 
-const app = createApp(auth);
+// FAUCET_SECRET (JSON byte array) for hosts, FAUCET_PATH for local runs; without either the faucet answers 503.
+const faucetSecret = process.env.FAUCET_SECRET ?? (process.env.FAUCET_PATH ? readFileSync(process.env.FAUCET_PATH, 'utf8') : undefined);
+const faucet = faucetSecret
+  ? {
+      connection: new Connection(process.env.SOLANA_RPC_URL ?? 'https://api.devnet.solana.com', 'confirmed'),
+      faucet: Keypair.fromSecretKey(Uint8Array.from(JSON.parse(faucetSecret))),
+    }
+  : undefined;
+
+const app = createApp(auth, faucet);
 
 const maintenance = auth
   ? setInterval(() => {

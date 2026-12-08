@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { createAuthRoutes, type AuthConfig } from './auth/routes.js';
+import { createFaucetRoutes, type FaucetConfig } from './faucet/routes.js';
 import { checkDb } from './db/client.js';
 
 export type { AuthConfig };
 export type { AuthUser } from './auth/store.js';
 
-export function createApp(auth?: AuthConfig) {
+export function createApp(auth?: AuthConfig, faucet?: FaucetConfig) {
   const app = new Hono<{ Variables: { requestId: string } }>();
 
   app.use('*', async (c, next) => {
@@ -30,6 +31,11 @@ export function createApp(auth?: AuthConfig) {
   app.route(
     '/api/auth',
     auth ? createAuthRoutes(auth) : new Hono().all('*', (c) => c.json({ error: 'Authentication unavailable' }, 503)),
+  );
+
+  app.route(
+    '/api/faucet',
+    faucet ? createFaucetRoutes(faucet) : new Hono().all('*', (c) => c.json({ error: 'Faucet unavailable' }, 503)),
   );
 
   app.notFound((c) => c.json({ error: 'Not found' }, 404));
