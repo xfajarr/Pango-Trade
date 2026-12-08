@@ -7,6 +7,7 @@ import { PublicKey, type Connection } from "@solana/web3.js";
 import { MINTS } from "@pango/sdk";
 
 const DEVNET_USDC_MINT = MINTS.circleUsdc;
+export const BALANCES_EVENT = "pango:balances";
 
 export type WalletAmount = { value: bigint } | { error: true };
 type Amounts = Partial<Record<"SOL" | "USDC" | "pangoUSD", WalletAmount>>;
@@ -48,6 +49,16 @@ export function useWalletBalances() {
       active = false;
     };
   }, [connection, owner, request]);
+  useEffect(() => {
+    if (!owner) return;
+    const bump = () => setRequest((value) => value + 1);
+    const id = setInterval(bump, 10_000);
+    window.addEventListener(BALANCES_EVENT, bump);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener(BALANCES_EVENT, bump);
+    };
+  }, [owner]);
   const amounts = snapshot?.owner === owner && snapshot.connection === connection && snapshot.request === request ? snapshot.amounts : null;
   return { connected: owner !== null, amounts, refresh: () => setRequest((value) => value + 1) };
 }

@@ -13,6 +13,7 @@ import {
   VersionedTransaction,
   type TransactionInstruction,
 } from "@solana/web3.js";
+import { BALANCES_EVENT } from "@/lib/useWalletBalances";
 import { TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import {
   MINTS,
@@ -230,6 +231,7 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
         return { error: errorMessage(e) };
       } finally {
         refresh();
+        window.dispatchEvent(new Event(BALANCES_EVENT));
       }
     },
     [publicKey, connection, sendTransaction, refresh],
