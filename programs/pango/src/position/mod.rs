@@ -1,6 +1,5 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
-use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
 pub(crate) mod config;
 pub(crate) mod state;
@@ -51,7 +50,8 @@ pub struct OpenPosition<'info> {
     pub owner_token: Box<Account<'info, TokenAccount>>,
     #[account(init, payer = owner, space = 8 + Position::INIT_SPACE, seeds = [POSITION_SEED, owner.key().as_ref(), &args.nonce.to_le_bytes()], bump)]
     pub position: Box<Account<'info, Position>>,
-    pub price_update: Box<Account<'info, PriceUpdateV2>>,
+    /// CHECK: Parsed by `oracle` for the position's market: Pyth for live markets, the sim oracle for SolSim.
+    pub price_update: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
@@ -69,7 +69,8 @@ pub struct SettlePosition<'info> {
     pub owner_token: Box<Account<'info, TokenAccount>>,
     #[account(mut, seeds = [POSITION_SEED, owner.key().as_ref(), &position.nonce.to_le_bytes()], bump, has_one = owner, has_one = vault)]
     pub position: Box<Account<'info, Position>>,
-    pub price_update: Box<Account<'info, PriceUpdateV2>>,
+    /// CHECK: Parsed by `oracle` for the position's market: Pyth for live markets, the sim oracle for SolSim.
+    pub price_update: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
 }
 
@@ -116,7 +117,7 @@ pub(crate) fn current_vol(vault: &Vault, market: OracleMarket, now: i64) -> Resu
             && now - vault.vol_updated_at <= VOL_MAX_AGE_SECONDS,
         PangoError::StaleVolatility
     );
-    Ok(vault.vol_bps[market.index()])
+    Ok(vault.vol_bps[market.vol_index()])
 }
 
 pub(crate) fn position_spread(p: &Position) -> Result<Spread> {
@@ -152,7 +153,11 @@ pub(crate) fn open(ctx: Context<OpenPosition>, args: OpenPositionArgs) -> Result
     require!(!a.vault.paused, PangoError::TradingPaused);
     let now = Clock::get()?.unix_timestamp;
     let vol = current_vol(&a.vault, args.market, now)?;
-    let entry_price = oracle::read_price(&a.price_update, args.market, now)?;
+    require!(
+        (args.duration_index == SIM_DURATION_INDEX) == (args.market == OracleMarket::SolSim),
+        PangoError::InvalidPositionTerms
+    );
+    let (entry_price, _) = oracle::spot(&a.price_update, args.market, now)?;
     let within_limit = match args.side {
         SpreadSide::Long => entry_price <= args.limit_price,
         SpreadSide::Short => entry_price >= args.limit_price,
@@ -255,7 +260,7 @@ pub(crate) fn settle(ctx: Context<SettlePosition>) -> Result<()> {
     let a = ctx.accounts;
     let p = &a.position;
     require!(!p.settled, PangoError::AlreadySettled);
-    let price = oracle::read_expiry_price(
+    let (price, publish_time) = oracle::expiry_price(
         &a.price_update,
         p.market,
         p.expiry,
@@ -269,7 +274,7 @@ pub(crate) fn settle(ctx: Context<SettlePosition>) -> Result<()> {
         position: a.position.key(),
         owner: a.owner.key(),
         settlement_price: price,
-        publish_time: a.price_update.price_message.publish_time,
+        publish_time,
         payout,
     });
     Ok(())
@@ -288,7 +293,7 @@ pub(crate) fn close(ctx: Context<ClosePosition>, min_payout: u64) -> Result<()> 
     let left = p.expiry.checked_sub(now).ok_or(PangoError::CloseCutoff)?;
     require!(left > CLOSE_CUTOFF_SECONDS, PangoError::CloseCutoff);
     let vol = current_vol(&a.vault, p.market, now)?;
-    let price = oracle::read_price(&a.price_update, p.market, now)?;
+    let (price, publish_time) = oracle::spot(&a.price_update, p.market, now)?;
     let mark = mark_value(&position_spread(p)?, price, p.duration_index, left, vol)
         .map_err(|_| error!(PangoError::PositionAccounting))?;
     let payout = buyback_value(mark);
@@ -298,7 +303,7 @@ pub(crate) fn close(ctx: Context<ClosePosition>, min_payout: u64) -> Result<()> 
         position: a.position.key(),
         owner: a.owner.key(),
         price,
-        publish_time: a.price_update.price_message.publish_time,
+        publish_time,
         payout,
     });
     Ok(())

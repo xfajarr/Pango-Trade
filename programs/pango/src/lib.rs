@@ -6,12 +6,14 @@ mod fade;
 mod market;
 mod oracle;
 mod position;
+mod sim;
 pub mod spread;
 mod vault;
 
 pub use fade::*;
 pub use market::{OracleMarket, MARKET_COUNT};
 pub use position::*;
+pub use sim::*;
 pub use vault::*;
 
 declare_id!("7ENCBUJDm1Pc12oK6pFZ3UvjRuDgTxLfFTwFmY6NqWZo");
@@ -75,6 +77,14 @@ pub mod pango {
 
     pub fn close_position(ctx: Context<ClosePosition>, min_payout: u64) -> Result<()> {
         position::close(ctx, min_payout)
+    }
+
+    pub fn init_sim_oracle(ctx: Context<InitSimOracle>, authority: Pubkey) -> Result<()> {
+        sim::init(ctx, authority)
+    }
+
+    pub fn set_sim_prices(ctx: Context<SetSimPrices>, start: i64, prices: Vec<u64>) -> Result<()> {
+        sim::set_prices(ctx, start, prices)
     }
 
     pub fn read_expiry_price(

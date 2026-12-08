@@ -7,6 +7,7 @@ mod tests;
 
 use crate::error::PangoError as OracleError;
 use crate::market::OracleMarket;
+use crate::sim;
 use config::{
     pyth_feed_id, BASIS_POINTS, MAX_CONFIDENCE_BPS, MAX_EXPIRY_UPDATE_DELAY_SECONDS,
     MAX_FUTURE_SKEW_SECONDS, MAX_PRICE_AGE_SECONDS, USD_DECIMALS,
@@ -77,4 +78,48 @@ fn normalize_price(msg: &PriceFeedMessage) -> Result<u64> {
     };
     require!(scaled > 0, OracleError::NonPositivePrice);
     u64::try_from(scaled).map_err(|_| error!(OracleError::InvalidScale))
+}
+
+pub(crate) fn spot(account: &AccountInfo, market: OracleMarket, now: i64) -> Result<(u64, i64)> {
+    if market == OracleMarket::SolSim {
+        let (price, time) = sim::latest(account)?;
+        require!(
+            time > 0 && time >= now.saturating_sub(MAX_PRICE_AGE_SECONDS),
+            OracleError::StalePrice
+        );
+        require!(
+            time <= now.saturating_add(MAX_FUTURE_SKEW_SECONDS),
+            OracleError::FuturePrice
+        );
+        return Ok((price, time));
+    }
+    let update = pyth_update(account)?;
+    Ok((read_price(&update, market, now)?, update.price_message.publish_time))
+}
+
+pub(crate) fn expiry_price(
+    account: &AccountInfo,
+    market: OracleMarket,
+    expiry: i64,
+    now: i64,
+) -> Result<(u64, i64)> {
+    if market == OracleMarket::SolSim {
+        require!(now >= expiry, OracleError::NotExpired);
+        let price = sim::at(account, expiry)?.ok_or(OracleError::ExpiryNotCovered)?;
+        return Ok((price, expiry));
+    }
+    let update = pyth_update(account)?;
+    Ok((
+        read_expiry_price(&update, market, expiry, now)?,
+        update.price_message.publish_time,
+    ))
+}
+
+fn pyth_update(account: &AccountInfo) -> Result<PriceUpdateV2> {
+    require_keys_eq!(
+        *account.owner,
+        PriceUpdateV2::owner(),
+        ErrorCode::AccountOwnedByWrongProgram
+    );
+    PriceUpdateV2::try_deserialize(&mut &account.try_borrow_data()?[..])
 }

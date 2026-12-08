@@ -6,12 +6,16 @@ pub enum OracleMarket {
     SolUsd,
     BtcUsd,
     EthUsd,
+    SolSim,
 }
 
 pub const MARKET_COUNT: usize = 3;
 
 impl OracleMarket {
-    pub fn index(self) -> usize {
-        self as usize
+    pub fn vol_index(self) -> usize {
+        match self {
+            OracleMarket::SolSim => OracleMarket::SolUsd as usize,
+            m => m as usize,
+        }
     }
 }

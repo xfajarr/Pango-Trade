@@ -131,7 +131,7 @@ fn matches_reference_entry_quotes() {
 #[test]
 fn rejects_out_of_range_inputs() {
     assert_eq!(
-        entry_quote(SpreadSide::Long, 59_751_234, 5, 4, 10_000_000, 7_000).unwrap_err(),
+        entry_quote(SpreadSide::Long, 59_751_234, 5, 5, 10_000_000, 7_000).unwrap_err(),
         SpreadError::InvalidDuration
     );
     assert_eq!(

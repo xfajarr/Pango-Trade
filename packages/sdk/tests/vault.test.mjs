@@ -85,6 +85,7 @@ function setup(mint = usdc) {
   setAccount(svm, faderToken, tokenProgram, makeToken(fader.publicKey, 30_000_000));
   setAccount(svm, solUpdate, new PublicKey(fixture.receiver), Buffer.from(sol.data, 'base64'));
   const [vault] = PublicKey.findProgramAddressSync([Buffer.from('vault'), mint.toBuffer()], programId);
+  const [simOracle] = PublicKey.findProgramAddressSync([Buffer.from('sim_oracle')], programId);
   const [vaultToken] = PublicKey.findProgramAddressSync([Buffer.from('vault_token'), vault.toBuffer()], programId);
   function send(name, keys, signer, args = {}) {
     const ix = new TransactionInstruction({ programId, keys, data: coder.instruction.encode(name, args) });
@@ -119,15 +120,15 @@ function setup(mint = usdc) {
     open: (args, signer = other) => send('open_position', [
       meta(signer.publicKey, true, true), meta(mint), meta(vault, false, true),
       meta(vaultToken, false, true), meta(otherToken, false, true), meta(position, false, true),
-      meta(solUpdate), meta(tokenProgram), meta(SystemProgram.programId),
+      meta(args.priceUpdate ?? solUpdate), meta(tokenProgram), meta(SystemProgram.programId),
     ], signer, { args: {
       nonce: new anchor.BN(args.nonce ?? 0), market: args.market ?? { SolUsd: {} }, side: args.side, leverage: args.leverage,
       duration_index: args.durationIndex, collateral: new anchor.BN(args.collateral),
       limit_price: new anchor.BN(args.limitPrice), min_quantity_nanos: new anchor.BN(args.minQuantityNanos ?? 0),
     } }),
-    settle: (signer = keeper, destination = otherToken, owner = other.publicKey) => send('settle_position', [
+    settle: (signer = keeper, destination = otherToken, owner = other.publicKey, priceUpdate = solUpdate) => send('settle_position', [
       meta(owner), meta(mint), meta(vault, false, true), meta(vaultToken, false, true),
-      meta(destination, false, true), meta(position, false, true), meta(solUpdate), meta(tokenProgram),
+      meta(destination, false, true), meta(position, false, true), meta(priceUpdate), meta(tokenProgram),
     ], signer),
     close: (minPayout, signer = other, destination = otherToken, owner = other.publicKey) => send('close_position', [
       meta(signer.publicKey, true), meta(owner), meta(mint), meta(vault, false, true),
@@ -144,6 +145,14 @@ function setup(mint = usdc) {
       meta(destination, false, true), meta(position, false, true), meta(fadeAddress(nonce, faderKey), false, true),
       meta(tokenProgram),
     ], signer),
+    simOracle,
+    initSim: (authority, signer = admin) => send('init_sim_oracle', [
+      meta(signer.publicKey, true, true), meta(programId), meta(programData), meta(simOracle, false, true),
+      meta(SystemProgram.programId),
+    ], signer, { authority }),
+    setSim: (start, prices, signer = keeper) => send('set_sim_prices', [
+      meta(signer.publicKey, true), meta(simOracle, false, true),
+    ], signer, { start: new anchor.BN(start), prices: prices.map((p) => new anchor.BN(p)) }),
     fadeState: (nonce) => coder.accounts.decode('Fade', Buffer.from(svm.getAccount(fadeAddress(nonce)).data)),
     balance: (address) => Buffer.from(svm.getAccount(address).data).readBigUInt64LE(64),
     vaultState: () => coder.accounts.decode('Vault', Buffer.from(svm.getAccount(vault).data)),
@@ -466,4 +475,37 @@ test('Fade after an early close pays the same complement', () => {
   assert.equal(env.balance(env.faderToken), 30_036_966n);
   assert.equal(env.balance(env.vaultToken), 95_324_112n);
   assert.equal(env.vaultState().total_locked.toNumber(), 0);
+});
+
+test('sim market: keeper-published prices open and settle a 2m round', () => {
+  const env = setup();
+  const t0 = sol.publishTime;
+  assertSuccess(env.init());
+  assertSuccess(env.manage('fund_vault', 95_000_000));
+  assertSuccess(env.configure(false, 1_000));
+  assertRejected(env.initSim(env.keeper.publicKey, env.other), 6100);
+  assertSuccess(env.initSim(env.keeper.publicKey));
+  assertRejected(env.setSim(t0 - 1, [60_000_000], env.other), 6400);
+  assertRejected(env.setSim(t0 + 5, [60_000_000]), 6401);
+  assertSuccess(env.setSim(t0 - 2, [59_000_000, 60_000_000, 60_000_000]));
+  assertRejected(env.setSim(t0, [61_000_000]), 6401);
+  const sim = { market: { SolSim: {} }, side: { Long: {} }, leverage: 10, durationIndex: 4, collateral: 10_000_000, limitPrice: 61_000_000 };
+  assertRejected(env.open({ ...sim, durationIndex: 0 }), 6203);
+  assertRejected(env.open({ ...sim, market: { SolUsd: {} }, priceUpdate: env.simOracle }), 6203);
+  assertRejected(env.open({ ...sim, market: { SolUsd: {} }, durationIndex: 0, priceUpdate: env.simOracle }), 3007);
+  assertRejected(env.open(sim), 3007);
+  assertSuccess(env.open({ ...sim, priceUpdate: env.simOracle }));
+  const p = env.positionState();
+  assert.equal(p.entry_price.toNumber(), 60_000_000);
+  assert.equal(p.expiry.toNumber(), t0 + 120);
+  env.setNow(t0 + 125);
+  assertRejected(env.settle(env.keeper, env.otherToken, env.other.publicKey, env.simOracle), 6009);
+  const path = Array.from({ length: 64 }, () => 63_000_000);
+  assertSuccess(env.setSim(t0 + 1, path));
+  assertSuccess(env.setSim(t0 + 65, path.slice(0, 61)));
+  env.svm.expireBlockhash();
+  assertSuccess(env.settle(env.keeper, env.otherToken, env.other.publicKey, env.simOracle));
+  const settled = env.positionState();
+  assert.equal(settled.settlement_price.toNumber(), 63_000_000);
+  assert.ok(settled.payout.toNumber() > 10_000_000);
 });

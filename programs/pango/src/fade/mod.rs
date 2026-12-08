@@ -1,6 +1,5 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
-use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
 mod config;
 mod state;
@@ -31,7 +30,8 @@ pub struct OpenFade<'info> {
     pub position: Box<Account<'info, Position>>,
     #[account(init, payer = fader, space = 8 + Fade::INIT_SPACE, seeds = [FADE_SEED, position.key().as_ref(), fader.key().as_ref(), &nonce.to_le_bytes()], bump)]
     pub fade: Box<Account<'info, Fade>>,
-    pub price_update: Box<Account<'info, PriceUpdateV2>>,
+    /// CHECK: Parsed by `oracle` for the position's market: Pyth for live markets, the sim oracle for SolSim.
+    pub price_update: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
@@ -100,7 +100,7 @@ pub(crate) fn open(
     let left = p.expiry.checked_sub(now).ok_or(PangoError::CloseCutoff)?;
     require!(left > CLOSE_CUTOFF_SECONDS, PangoError::CloseCutoff);
     let vol = current_vol(&a.vault, p.market, now)?;
-    let price = oracle::read_price(&a.price_update, p.market, now)?;
+    let (price, _) = oracle::spot(&a.price_update, p.market, now)?;
     let mark = mark_value(&position_spread(p)?, price, p.duration_index, left, vol)
         .map_err(|_| error!(PangoError::PositionAccounting))?;
     let premium = share(mark, share_bps);

@@ -14,9 +14,10 @@ pub(super) const SHORT_CAP_DIVISOR: u128 = 10;
 pub(super) const MAX_PAYOUT_MULTIPLE: u128 = 6;
 pub(super) const MIN_NORMALIZED_PREMIUM: i128 = 1_000_000_000;
 // (duration seconds, maximum leverage, volatility markup bps)
-pub(super) const DURATIONS: [(i64, u8, u32); 4] = [
+pub(super) const DURATIONS: [(i64, u8, u32); 5] = [
     (900, 50, 13_000),
     (3_600, 25, 12_000),
     (14_400, 20, 11_500),
     (86_400, 10, 11_000),
+    (120, 50, 13_000),
 ];

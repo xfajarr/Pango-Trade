@@ -66,4 +66,9 @@ pub enum PangoError {
     FadePositionActive,
     #[msg("Fade has already been claimed")]
     FadeAlreadyClaimed,
+
+    #[msg("Only the sim oracle authority can publish sim prices")]
+    NotSimAuthority = 400,
+    #[msg("Sim prices must be new, past, positive and at most 64 per call")]
+    InvalidSimPrices,
 }
