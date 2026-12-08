@@ -1,10 +1,11 @@
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from '@solana/spl-token';
-import { PythSolanaReceiver } from '@pythnetwork/pyth-solana-receiver';
+import { createRequire } from 'node:module';
 import { Transaction, type PublicKey, type TransactionInstruction } from '@solana/web3.js';
 import { MINTS, PYTH_FEEDS, marketOf, vaultAddress, vaultTokenAddress, type Market } from '@pango/sdk';
 import { allVolBps } from './vol.ts';
 import { connection, keypair, log, pango, required } from './env.ts';
 
+const { PythSolanaReceiver } = createRequire(import.meta.url)('@pythnetwork/pyth-solana-receiver') as typeof import('@pythnetwork/pyth-solana-receiver');
 const admin = keypair('PANGO_ADMIN');
 const { provider, program } = pango(admin);
 const receiver = new PythSolanaReceiver({ connection, wallet: provider.wallet as never });
@@ -63,8 +64,9 @@ async function settleDue() {
       const builder = receiver.newTransactionBuilder({ closeUpdateAccounts: true });
       await builder.addPostPriceUpdates([data]);
       await builder.addPriceConsumerInstructions(async (account: (feedId: string) => PublicKey) => [
-        { instruction: ix, signers: [] },
+        { instruction: ix, signers: [], computeUnits: 30_000 },
         {
+          computeUnits: 200_000,
           instruction: await program.methods.settlePosition().accountsPartial({
             owner: p.owner, mint, vault: p.vault, vaultToken: vaultTokenAddress(p.vault), ownerToken: ata,
             position: publicKey, priceUpdate: account(`0x${PYTH_FEEDS[market].id}`), tokenProgram: TOKEN_PROGRAM_ID,
@@ -72,13 +74,16 @@ async function settleDue() {
           signers: [],
         },
       ]);
-      const sigs = await receiver.provider.sendAll(
-        await builder.buildVersionedTransactions({ computeUnitPriceMicroLamports: 50_000, tightComputeBudget: true }),
-        { skipPreflight: true },
-      );
+      const sigs = [];
+      for (const { tx, signers } of await builder.buildVersionedTransactions({ computeUnitPriceMicroLamports: 50_000, tightComputeBudget: true })) {
+        tx.sign([admin, ...(signers ?? [])]);
+        const sig = await connection.sendTransaction(tx);
+        await connection.confirmTransaction(sig, 'confirmed');
+        sigs.push(sig);
+      }
       log('settled', { position: publicKey.toBase58(), market, sigs });
     } catch (e) {
-      log('settle failed', { position: publicKey.toBase58(), error: String(e) });
+      log('settle failed', { position: publicKey.toBase58(), error: String(e), logs: (e as { logs?: string[] }).logs?.slice(-6) });
     }
   }
 }
