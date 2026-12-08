@@ -4,7 +4,9 @@ import { DURATIONS, SIM_DURATIONS, durLabel, maxLevFor } from "@/lib/durations";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
-import { PriceChart, type ChartLevel } from "@/components/PriceChart";
+import { PriceChart, type ChartLevel, type ChartMode, type ChartSegment } from "@/components/PriceChart";
+import { LiveChart } from "@/components/LiveChart";
+import { autoTimeframe } from "@/lib/ticks";
 import { DotGlow } from "@/components/DotGlow";
 import { Payoff } from "@/components/Payoff";
 import { PositionsTable } from "@/components/PositionsTable";
@@ -59,14 +61,15 @@ export default function PerpsPage() {
   const toast = useToast();
 
   const [asset, setAssetState] = useState<Asset>("SOL");
-  const [timeframe, setTimeframe] = useState(60);
+  const [tfPick, setTfPick] = useState<{ key: string; g: number } | null>(null);
+  const [chartMode, setChartMode] = useState<ChartMode>("candle");
+  const [chartView, setChartView] = useState<"chart" | "live">("chart");
   const sim = asset === "SIM";
   const durations = sim ? SIM_DURATIONS : DURATIONS;
   const setAsset = (a: Asset) => {
     setAssetState(a);
     if (a === "SIM") {
       setDays(SIM_DURATIONS[0].days);
-      if (timeframe > 60) setTimeframe(5);
     } else if (sim) {
       setDays(DURATIONS[0].days);
     }
@@ -114,20 +117,30 @@ export default function PerpsPage() {
 
   const mine = positions.find((p) => p.asset === asset && p.expiry > now);
   const mineBe = mine && mine.q > 0 ? (mine.side === "long" ? mine.floor + mine.collateral / mine.q : mine.floor - mine.collateral / mine.q) : 0;
-  const levels = useMemo<ChartLevel[]>(
-    () => mine ? [
-      { price: mine.floor, color: "#f8607a", title: "Your floor", solid: true, fit: true },
-      { price: mine.cap, color: "#34d399", title: "Your cap", solid: true },
-      { price: mineBe, color: "#e8eaed", title: "Your breakeven", solid: true },
-    ] : show ? [
-      { price: liq, color: "#f5b94a", title: "Perp liq" },
-      { price: q.floor, color: "#f8607a", title: "Floor" },
-      { price: q.cap, color: "#34d399", title: "Cap" },
-      { price: q.breakeven, color: "#8a8f98", title: "Breakeven" },
+  const anchor = Math.floor(now / 60e3) * 60e3;
+  const durMs = days * 864e5;
+  const viewFrom = mine ? mine.opened : show ? anchor - durMs / 2 : undefined;
+  const viewTo = mine ? mine.expiry : show ? anchor + durMs : undefined;
+  const secondsLeft = mine ? Math.max(1, (mine.expiry - now) / 1000) : days * 86400;
+  const focusKey = `${asset}:${mine?.id ?? ""}`;
+  const autoTf = autoTimeframe(secondsLeft, sim);
+  const timeframe = tfPick && tfPick.key === focusKey && tfs.some((t) => t.g === tfPick.g) ? tfPick.g : tfs.some((t) => t.g === autoTf) ? autoTf : tfs[0].g;
+  const setTimeframe = (g: number) => setTfPick({ key: focusKey, g });
+  const segFrom = viewFrom ?? 0;
+  const segTo = viewTo ?? 0;
+  const segFloor = mine ? mine.floor : q.floor;
+  const segCap = mine ? mine.cap : q.cap;
+  const segBe = mine ? mineBe : q.breakeven;
+  const hasSegs = !!mine || show;
+  const segments = useMemo<ChartSegment[]>(
+    () => hasSegs ? [
+      { price: segFloor, color: "#f8607a", title: mine ? "Your floor" : "Floor", from: mine ? segFrom : anchor, to: segTo },
+      { price: segCap, color: "#34d399", title: mine ? "Your cap" : "Cap", from: mine ? segFrom : anchor, to: segTo },
+      { price: segBe, color: "#e8eaed", title: mine ? "Your breakeven" : "Breakeven", from: mine ? segFrom : anchor, to: segTo },
     ] : [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [mine?.id, show, Math.round(liq * 100), Math.round(q.floor * 100), Math.round(q.cap * 100), Math.round(q.breakeven * 100)],
+    [hasSegs, mine, segFrom, segTo, anchor, segFloor, segCap, segBe],
   );
+  const levels = useMemo<ChartLevel[]>(() => (!mine && show ? [{ price: liq, color: "#f5b94a", title: "Perp liq" }] : []), [mine, show, liq]);
 
   let cta = `${side === "long" ? "Long" : "Short"} ${assetLabel(asset)} ${lev}x with ${usd(collateral, 0)}`;
   let disabled = false;
@@ -194,11 +207,23 @@ export default function PerpsPage() {
               </div>
               <Slide className="seg">
                 {tfs.map((t) => (
-                  <button key={t.g} type="button" aria-pressed={timeframe === t.g} onClick={() => setTimeframe(t.g)}>
+                  <button key={t.g} type="button" aria-pressed={timeframe === t.g} onClick={() => setTimeframe(t.g)} title={t.g === autoTf ? "Matches the time left to settle" : undefined}>
                     {t.label}
                   </button>
                 ))}
               </Slide>
+              <Slide className="seg">
+                {(["candle", "line"] as const).map((m) => (
+                  <button key={m} type="button" aria-pressed={chartMode === m} onClick={() => setChartMode(m)}>{m === "candle" ? "Candles" : "Line"}</button>
+                ))}
+              </Slide>
+              {(chain || sim) && (
+                <Slide className="seg">
+                  {(["chart", "live"] as const).map((v) => (
+                    <button key={v} type="button" aria-pressed={chartView === v} onClick={() => setChartView(v)}>{v === "chart" ? "Chart" : "Live"}</button>
+                  ))}
+                </Slide>
+              )}
             </div>
             {sim && (
               <div className="sim-banner" role="status">
@@ -209,7 +234,18 @@ export default function PerpsPage() {
               </div>
             )}
             <div className="chart-box">
-              <PriceChart asset={asset} granularity={timeframe} levels={levels} ticks={ticks} />
+              {chartView === "live" && (chain || sim) ? (
+                <LiveChart
+                  asset={asset}
+                  ticks={ticks}
+                  granularity={Math.min(timeframe, 60)}
+                  mode={chartMode}
+                  windowSecs={Math.min(3600, Math.max(30, Math.round(secondsLeft * 1.25)))}
+                  reference={mine ? { value: mineBe, label: "Breakeven" } : show ? { value: q.breakeven, label: "Breakeven" } : undefined}
+                />
+              ) : (
+                <PriceChart asset={asset} granularity={timeframe} levels={levels} segments={segments} viewFrom={viewFrom} viewTo={viewTo} ticks={ticks} mode={chartMode} />
+              )}
               {show && (
                 <div className="chart-legend">
                   <span title="Where a normal perp at this leverage gets liquidated. Pango ignores it."><i style={{ color: "var(--warn)" }} />Perp liq {px(asset, liq)} ({pct(liq / q.S - 1, 1)})</span>
