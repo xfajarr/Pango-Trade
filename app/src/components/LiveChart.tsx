@@ -45,7 +45,7 @@ export function LiveChart({
         liveCandle={live}
         candleWidth={granularity}
         window={windowSecs}
-        lerpSpeed={1}
+        lerpSpeed={0.8}
         pulse={false}
         momentum={false}
         degen={false}
