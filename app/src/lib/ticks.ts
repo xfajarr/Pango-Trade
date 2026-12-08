@@ -29,13 +29,16 @@ export function toCandles(ticks: Tick[], g: number): Candle[] {
       last.high = Math.max(last.high, price);
       last.low = Math.min(last.low, price);
       last.close = price;
-    } else {
-      out.push({ time: t, open: last ? last.close : price, high: price, low: price, close: price });
+    } else if (!last || t > last.time) {
+      out.push({ time: t, open: price, high: price, low: price, close: price });
     }
   }
-  for (const c of out) {
-    c.high = Math.max(c.high, c.open);
-    c.low = Math.min(c.low, c.open);
-  }
   return out;
+}
+
+export function autoTimeframe(secondsLeft: number, sim: boolean): number {
+  if (secondsLeft <= 300) return sim ? 5 : 1;
+  if (secondsLeft <= 1800) return 15;
+  if (secondsLeft <= 4 * 3600) return 60;
+  return 900;
 }
