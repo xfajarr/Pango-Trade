@@ -2,10 +2,11 @@ use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
 use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
-mod config;
-mod state;
+pub(crate) mod config;
+pub(crate) mod state;
 
 use crate::error::PangoError;
+use crate::fade::share;
 use crate::spread::quote::{
     buyback_value, duration_seconds, entry_quote, mark_value, valid_volatility,
 };
@@ -105,7 +106,7 @@ pub struct PositionClosed {
     pub payout: u64,
 }
 
-fn current_vol(vault: &Vault, now: i64) -> Result<u32> {
+pub(crate) fn current_vol(vault: &Vault, now: i64) -> Result<u32> {
     require!(
         vault.vol_updated_at > 0
             && vault.vol_updated_at <= now
@@ -115,7 +116,7 @@ fn current_vol(vault: &Vault, now: i64) -> Result<u32> {
     Ok(vault.sol_vol_bps)
 }
 
-fn position_spread(p: &Position) -> Result<Spread> {
+pub(crate) fn position_spread(p: &Position) -> Result<Spread> {
     Spread::new(p.side, p.floor, p.cap, p.quantity_nanos)
         .map_err(|_| error!(PangoError::PositionAccounting))
 }
@@ -222,6 +223,9 @@ pub(crate) fn open(ctx: Context<OpenPosition>, args: OpenPositionArgs) -> Result
         settlement_price: 0,
         payout: 0,
         closed_early: false,
+        filled_bps: 0,
+        claimed_bps: 0,
+        fade_claims_locked: 0,
     });
     emit!(PositionOpened {
         position: a.position.key(),
@@ -297,11 +301,13 @@ fn finalize(
 ) -> Result<()> {
     let p = &mut a.position;
     require!(payout <= p.reserve, PangoError::PositionAccounting);
+    let fade_claims_locked = share(p.reserve - payout, p.filled_bps);
     let idx = side_index(p.side);
     let total = a
         .vault
         .total_locked
         .checked_sub(p.reserve)
+        .and_then(|total| total.checked_add(fade_claims_locked))
         .ok_or(PangoError::PositionAccounting)?;
     let side = a.vault.side_locked[idx]
         .checked_sub(p.reserve)
@@ -329,5 +335,6 @@ fn finalize(
     p.settlement_price = price;
     p.payout = payout;
     p.closed_early = closed_early;
+    p.fade_claims_locked = fade_claims_locked;
     Ok(())
 }

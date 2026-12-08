@@ -2,12 +2,14 @@ use anchor_lang::prelude::*;
 use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
 mod error;
+mod fade;
 mod market;
 mod oracle;
 mod position;
 pub mod spread;
 mod vault;
 
+pub use fade::*;
 pub use market::OracleMarket;
 pub use position::*;
 pub use vault::*;
@@ -52,6 +54,19 @@ pub mod pango {
 
     pub fn settle_position(ctx: Context<SettlePosition>) -> Result<()> {
         position::settle(ctx)
+    }
+
+    pub fn open_fade(
+        ctx: Context<OpenFade>,
+        nonce: u64,
+        share_bps: u16,
+        max_stake: u64,
+    ) -> Result<()> {
+        fade::open(ctx, nonce, share_bps, max_stake)
+    }
+
+    pub fn claim_fade(ctx: Context<ClaimFade>) -> Result<()> {
+        fade::claim(ctx)
     }
 
     pub fn close_position(ctx: Context<ClosePosition>, min_payout: u64) -> Result<()> {

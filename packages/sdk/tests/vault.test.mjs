@@ -14,8 +14,16 @@ const usdc = new PublicKey('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU');
 const [programData] = PublicKey.findProgramAddressSync([programId.toBuffer()], loader);
 const elf = readFileSync(new URL('../../../target/deploy/pango.so', import.meta.url));
 const coder = new anchor.BorshCoder(idl);
-const mintSupply = 120_000_000n;
+const mintSupply = 150_000_000n;
 const sol = fixture.markets.SolUsd;
+// Rewrites price/publish/prev_publish_time on the pinned verified update bytes.
+function solAt(price, publishTime, prevPublishTime) {
+  const data = Buffer.from(sol.data, 'base64');
+  data.writeBigInt64LE(BigInt(price), 73);
+  data.writeBigInt64LE(BigInt(publishTime), 93);
+  data.writeBigInt64LE(BigInt(prevPublishTime), 101);
+  return data;
+}
 const solUpdate = new PublicKey(sol.address);
 const meta = (pubkey, isSigner = false, isWritable = false) => ({ pubkey, isSigner, isWritable });
 
@@ -54,7 +62,9 @@ function setup(mint = usdc) {
   const keeper = Keypair.generate();
   const adminToken = Keypair.generate().publicKey;
   const otherToken = Keypair.generate().publicKey;
-  for (const signer of [admin, other, keeper]) assertSuccess(svm.airdrop(signer.publicKey, 1_000_000_000n));
+  const fader = Keypair.generate();
+  const faderToken = Keypair.generate().publicKey;
+  for (const signer of [admin, other, keeper, fader]) assertSuccess(svm.airdrop(signer.publicKey, 1_000_000_000n));
   loadUpgradeableProgram(svm, admin.publicKey);
   const mintData = Buffer.alloc(82);
   mintData.writeBigUInt64LE(mintSupply, 36);
@@ -71,6 +81,7 @@ function setup(mint = usdc) {
   }
   setAccount(svm, adminToken, tokenProgram, makeToken(admin.publicKey, 100_000_000));
   setAccount(svm, otherToken, tokenProgram, makeToken(other.publicKey, 20_000_000));
+  setAccount(svm, faderToken, tokenProgram, makeToken(fader.publicKey, 30_000_000));
   setAccount(svm, solUpdate, new PublicKey(fixture.receiver), Buffer.from(sol.data, 'base64'));
   const [vault] = PublicKey.findProgramAddressSync([Buffer.from('vault'), mint.toBuffer()], programId);
   const [vaultToken] = PublicKey.findProgramAddressSync([Buffer.from('vault_token'), vault.toBuffer()], programId);
@@ -82,6 +93,9 @@ function setup(mint = usdc) {
   }
   const [position] = PublicKey.findProgramAddressSync(
     [Buffer.from('position'), other.publicKey.toBuffer(), Buffer.alloc(8)], programId);
+  const nonceBytes = (nonce) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(nonce)); return b; };
+  const fadeAddress = (nonce, faderKey = fader.publicKey) => PublicKey.findProgramAddressSync(
+    [Buffer.from('fade'), position.toBuffer(), faderKey.toBuffer(), nonceBytes(nonce)], programId)[0];
   function setNow(unixSeconds) {
     const clock = svm.getClock();
     clock.unixTimestamp = BigInt(unixSeconds);
@@ -89,7 +103,7 @@ function setup(mint = usdc) {
   }
   setNow(sol.publishTime);
   return {
-    svm, admin, other, keeper, adminToken, otherToken, vault, vaultToken, position, setNow,
+    svm, admin, other, keeper, fader, adminToken, otherToken, faderToken, vault, vaultToken, position, setNow,
     init: (signer = admin) => send('initialize_vault', [
       meta(signer.publicKey, true, true), meta(programId), meta(programData), meta(mint),
       meta(vault, false, true), meta(vaultToken, false, true), meta(tokenProgram), meta(SystemProgram.programId),
@@ -119,6 +133,17 @@ function setup(mint = usdc) {
       meta(vaultToken, false, true), meta(destination, false, true), meta(position, false, true),
       meta(solUpdate), meta(tokenProgram),
     ], signer, { min_payout: new anchor.BN(minPayout) }),
+    openFade: (nonce, shareBps, maxStake, signer = fader, source = faderToken) => send('open_fade', [
+      meta(signer.publicKey, true, true), meta(mint), meta(vault), meta(vaultToken, false, true),
+      meta(source, false, true), meta(position, false, true), meta(fadeAddress(nonce, signer.publicKey), false, true),
+      meta(solUpdate), meta(tokenProgram), meta(SystemProgram.programId),
+    ], signer, { nonce: new anchor.BN(nonce), share_bps: shareBps, max_stake: new anchor.BN(maxStake) }),
+    claimFade: (nonce, signer = keeper, destination = faderToken, faderKey = fader.publicKey) => send('claim_fade', [
+      meta(faderKey), meta(mint), meta(vault, false, true), meta(vaultToken, false, true),
+      meta(destination, false, true), meta(position, false, true), meta(fadeAddress(nonce, faderKey), false, true),
+      meta(tokenProgram),
+    ], signer),
+    fadeState: (nonce) => coder.accounts.decode('Fade', Buffer.from(svm.getAccount(fadeAddress(nonce)).data)),
     balance: (address) => Buffer.from(svm.getAccount(address).data).readBigUInt64LE(64),
     vaultState: () => coder.accounts.decode('Vault', Buffer.from(svm.getAccount(vault).data)),
     positionState: () => coder.accounts.decode('Position', Buffer.from(svm.getAccount(position).data)),
@@ -232,11 +257,7 @@ test('SOL Perps lifecycle: open, reserve, settle as keeper', () => {
   env.setNow(p.expiry.toNumber() + 10);
   assertSuccess(env.configure(true, 1_000));
   // Synthetic verified update: $65 covering expiry exactly.
-  const data = Buffer.from(sol.data, 'base64');
-  data.writeBigInt64LE(6_500_000_000n, 73);
-  data.writeBigInt64LE(BigInt(p.expiry.toNumber()), 93);
-  data.writeBigInt64LE(BigInt(p.expiry.toNumber() - 1), 101);
-  env.updateSolBytes(data);
+  env.updateSolBytes(solAt(6_500_000_000n, p.expiry.toNumber(), p.expiry.toNumber() - 1));
   // Keeper must not redirect the payout.
   assertRejected(env.settle(env.keeper, env.adminToken), 2015);
   const settleResult = env.settle();
@@ -301,11 +322,7 @@ test('close_position pays the on-chain mark minus fee to the owner only', () => 
   }));
   const p = env.positionState();
   env.setNow(sol.publishTime + 1);
-  const data = Buffer.from(sol.data, 'base64');
-  data.writeBigInt64LE(6_500_000_000n, 73);
-  data.writeBigInt64LE(BigInt(sol.publishTime + 1), 93);
-  data.writeBigInt64LE(BigInt(sol.publishTime), 101);
-  env.updateSolBytes(data);
+  env.updateSolBytes(solAt(6_500_000_000n, sol.publishTime + 1, sol.publishTime));
   // Keeper cannot impersonate the owner.
   assertRejected(env.close(0, env.keeper), 6208);
   assertRejected(env.close(14_638_923), 6204);
@@ -338,4 +355,90 @@ test('close_position rejects the last-minute cutoff', () => {
   const p = env.positionState();
   env.setNow(p.expiry.toNumber() - 60);
   assertRejected(env.close(0), 6209);
+});
+
+test('two Fade fills share the complement of the trader payout', () => {
+  const env = setup();
+  assertSuccess(env.init());
+  assertSuccess(env.manage('fund_vault', 100_000_000));
+  assertSuccess(env.configure(false, 1_000));
+  assertSuccess(env.open({
+    side: { Long: {} }, leverage: 5, durationIndex: 0, collateral: 10_000_000,
+    limitPrice: 60_000_000, minQuantityNanos: 800_000_000,
+  }));
+  const p = env.positionState();
+  env.setNow(sol.publishTime + 1);
+  env.updateSolBytes(solAt(6_500_000_000n, sol.publishTime + 1, sol.publishTime));
+  // No self-fade.
+  assertRejected(env.openFade(0, 3_333, 100_000_000, env.other, env.otherToken), 6301);
+  // Fader slippage bound.
+  assertRejected(env.openFade(0, 3_333, 8_350_234), 6302);
+  assert.equal(env.balance(env.faderToken), 30_000_000n);
+  assertSuccess(env.openFade(0, 3_333, 100_000_000));
+  assert.equal(env.fadeState(0).stake.toNumber(), 8_350_235);
+  assert.equal(env.fadeState(0).premium.toNumber(), 4_928_437);
+  // Only 6_667 bps left.
+  assertRejected(env.openFade(1, 6_668, 100_000_000), 6300);
+  assertSuccess(env.openFade(1, 6_667, 100_000_000));
+  assert.equal(env.fadeState(1).stake.toNumber(), 16_702_976);
+  assert.equal(env.fadeState(1).premium.toNumber(), 9_858_352);
+  const mid = env.positionState();
+  assert.equal(mid.filled_bps, 10_000);
+  assert.equal(env.balance(env.vaultToken), 135_053_211n);
+  assert.equal(env.balance(env.faderToken), 4_946_789n);
+  assert.equal(env.vaultState().total_locked.toNumber(), 39_840_000);
+  // Claims need a finalized position.
+  assertRejected(env.claimFade(0), 6303);
+  env.svm.expireBlockhash();
+  env.setNow(p.expiry.toNumber());
+  env.updateSolBytes(solAt(6_500_000_000n, p.expiry.toNumber(), p.expiry.toNumber() - 1));
+  assertSuccess(env.configure(true, 1_000));
+  assertSuccess(env.settle());
+  assert.equal(env.balance(env.otherToken), 24_786_790n);
+  assert.equal(env.balance(env.vaultToken), 120_266_421n);
+  assert.equal(env.vaultState().total_locked.toNumber(), 25_053_210);
+  assert.equal(env.positionState().fade_claims_locked.toNumber(), 25_053_210);
+  assert.equal(env.vaultState().side_locked[0].toNumber(), 0);
+  assertRejected(env.manage('withdraw_vault', 95_213_212), 6103);
+  // Claims go only to the fader's token account.
+  assertRejected(env.claimFade(0, env.keeper, env.adminToken), 2015);
+  assertSuccess(env.claimFade(0));
+  assert.equal(env.fadeState(0).payout.toNumber(), 8_350_234);
+  assert.equal(env.vaultState().total_locked.toNumber(), 16_702_976);
+  assert.equal(env.balance(env.vaultToken), 111_916_187n);
+  env.svm.expireBlockhash();
+  assertSuccess(env.claimFade(1));
+  assert.equal(env.fadeState(1).payout.toNumber(), 16_702_975);
+  assert.equal(env.balance(env.vaultToken), 95_213_212n);
+  assert.equal(env.balance(env.faderToken), 29_999_998n);
+  const done = env.positionState();
+  assert.equal(done.fade_claims_locked.toNumber(), 0);
+  assert.equal(done.claimed_bps, 10_000);
+  assert.equal(env.vaultState().total_locked.toNumber(), 0);
+  env.svm.expireBlockhash();
+  assertRejected(env.claimFade(1), 6304);
+});
+
+test('Fade after an early close pays the same complement', () => {
+  const env = setup();
+  assertSuccess(env.init());
+  assertSuccess(env.manage('fund_vault', 100_000_000));
+  assertSuccess(env.configure(false, 1_000));
+  assertSuccess(env.open({
+    side: { Long: {} }, leverage: 5, durationIndex: 0, collateral: 10_000_000,
+    limitPrice: 60_000_000, minQuantityNanos: 800_000_000,
+  }));
+  env.setNow(sol.publishTime + 1);
+  env.updateSolBytes(solAt(6_500_000_000n, sol.publishTime + 1, sol.publishTime));
+  assertSuccess(env.openFade(0, 2_500, 100_000_000));
+  assert.equal(env.fadeState(0).stake.toNumber(), 6_263_303);
+  assertSuccess(env.close(0));
+  assert.equal(env.balance(env.otherToken), 24_638_922n);
+  assert.equal(env.positionState().fade_claims_locked.toNumber(), 6_300_269);
+  env.svm.expireBlockhash();
+  assertSuccess(env.claimFade(0));
+  assert.equal(env.fadeState(0).payout.toNumber(), 6_300_269);
+  assert.equal(env.balance(env.faderToken), 30_036_966n);
+  assert.equal(env.balance(env.vaultToken), 95_324_112n);
+  assert.equal(env.vaultState().total_locked.toNumber(), 0);
 });

@@ -104,7 +104,11 @@ The Rust `spread` module computes fixed-point entry quotes, capped long/short pa
 
 Perps Devnet vault instructions: `initialize_vault`, `fund_vault`, `withdraw_vault`. Initialization requires the program upgrade authority and the canonical Devnet USDC mint. The token account is PDA-controlled; withdrawals cannot spend `total_locked`. After `pnpm build:program`, run the LiteSVM tests with `pnpm --filter @pango/sdk test:vault`.
 
-For SOL Perps, `configure_perps` sets a time-limited volatility input and can pause new positions. `open_position` quotes the spread and reserves its full capped payout. Anyone can call `settle_position` with the verified Pyth update covering expiry; funds go only to the position owner's USDC account. Settled positions remain as receipts and their nonces cannot be reused. If the exact update cannot be sourced, settlement waits rather than substituting a spot price. The owner can also `close_position` before expiry: it requires a fresh Pyth spot and current volatility, is blocked in the last 60 seconds, and pays `floor(mark * 0.99)` where the mark reuses the same on-chain fixed-point Black–Scholes; `min_payout` enforces quote slippage and it is available even while new positions are paused. Fade and deployment are still ahead.
+For SOL Perps, `configure_perps` sets a time-limited volatility input and can pause new positions. `open_position` quotes the spread and reserves its full capped payout. Anyone can call `settle_position` with the verified Pyth update covering expiry; funds go only to the position owner's USDC account. If the exact update cannot be sourced, settlement waits rather than substituting a spot price.
+
+The owner can `close_position` more than 60 seconds before expiry. It requires a fresh Pyth price and current volatility and pays the on-chain mark minus 1%, rounded down. `min_payout` bounds slippage. Early close and expiry settlement both work while new entries are paused.
+
+`open_fade` lets a third party take over a basis-point share of an active position. The fader deposits the difference between their share of the reserve and of the current mark, each rounded down. After expiry settlement or early close, anyone can call `claim_fade` to pay the fader their share of the reserve minus the actual trader payout. The vault keeps pending claims locked, and the last claim releases rounding dust. Position and Fade accounts remain as receipts; their nonces cannot be reused. These instructions are tested in LiteSVM, not deployed.
 
 ## Data sources
 

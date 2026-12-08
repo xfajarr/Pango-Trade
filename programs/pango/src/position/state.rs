@@ -23,4 +23,7 @@ pub struct Position {
     pub settlement_price: u64,
     pub payout: u64,
     pub closed_early: bool,
+    pub filled_bps: u16,
+    pub claimed_bps: u16,
+    pub fade_claims_locked: u64,
 }

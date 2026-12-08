@@ -54,4 +54,16 @@ pub enum PangoError {
     NotPositionOwner,
     #[msg("Position is within the early-close cutoff or has expired")]
     CloseCutoff,
+
+    // Fade errors start at 6300.
+    #[msg("Fade share is zero or exceeds the shares left on this position")]
+    InvalidFadeShare = 300,
+    #[msg("A trader cannot fade their own position")]
+    SelfFade,
+    #[msg("Fade stake is zero or exceeds the fader's limit")]
+    InvalidFadeStake,
+    #[msg("The underlying position has not finalized")]
+    FadePositionActive,
+    #[msg("Fade has already been claimed")]
+    FadeAlreadyClaimed,
 }
