@@ -10,7 +10,6 @@ export const DRIP_USD = 1_000;
 export const DRIP_SOL = 0.02;
 const LOW_SOL = 0.01 * LAMPORTS_PER_SOL;
 
-/** Mints pangoUSD to the wallet and tops up SOL for rent and fees when it is nearly empty. */
 export async function drip(connection: Connection, faucet: Keypair, wallet: PublicKey, allowSol: boolean) {
   const ata = getAssociatedTokenAddressSync(MINTS.pangoUsd, wallet);
   const tx = new Transaction().add(

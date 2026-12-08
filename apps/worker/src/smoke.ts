@@ -1,4 +1,3 @@
-// Devnet smoke test: a fresh trader gets SOL + pangoUSD and opens a 15m long, so the keeper can settle it.
 import anchor from '@coral-xyz/anchor';
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, mintTo, TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { ComputeBudgetProgram, Keypair, LAMPORTS_PER_SOL, SystemProgram, Transaction } from '@solana/web3.js';

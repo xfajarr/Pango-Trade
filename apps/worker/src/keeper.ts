@@ -1,5 +1,3 @@
-// Long-running devnet keeper: refreshes per-market volatility before it goes stale, settles expired
-// positions with the Pyth update that first covers their expiry, and pays out Fade claims.
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { PythSolanaReceiver } from '@pythnetwork/pyth-solana-receiver';
 import { Transaction, type PublicKey, type TransactionInstruction } from '@solana/web3.js';
@@ -18,7 +16,6 @@ const mintOfVault = new Map([MINTS.pangoUsd, MINTS.circleUsdc].map((m) => [vault
 
 type HermesUpdate = { binary: { data: string[] }; parsed: { price: { publish_time: number }; metadata: { prev_publish_time: number } }[] };
 
-/** The single update the program accepts: prev_publish_time < expiry <= publish_time, at most 60s late. */
 async function expiryUpdate(market: Market, expiry: number): Promise<string | null> {
   for (let t = expiry; t <= expiry + MAX_EXPIRY_DELAY_SECONDS; t++) {
     const res = await fetch(`${HERMES_URL}/v2/updates/price/${t}?ids[]=${PYTH_FEEDS[market].id}&encoding=base64&parsed=true`, {
@@ -46,7 +43,6 @@ async function refreshVol() {
     const vault = await program.account.vault.fetch(vaultAddress(mint));
     if (now - vault.volUpdatedAt.toNumber() < VOL_REFRESH_SECONDS) continue;
     const vols = await allVolBps();
-    // Keep the admin's pause choice; this job only refreshes volatility.
     const sig = await program.methods.configurePerps(vault.paused, vols).accountsPartial({ admin: admin.publicKey, vault: vaultAddress(mint) }).rpc();
     log('vol refreshed', { mint: mint.toBase58(), vols, sig });
   }

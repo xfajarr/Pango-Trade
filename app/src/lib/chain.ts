@@ -1,4 +1,3 @@
-// Pure helpers for the devnet program: decoding, unit conversion and error messages.
 import { BN } from "@coral-xyz/anchor";
 import { DURATIONS, MARKET_SYMBOL, marketOf, type Market } from "@pango/sdk";
 import type { Asset, Side } from "./pricing";
@@ -10,7 +9,6 @@ export const MARKET_INDEX: Record<Asset, number> = { SOL: 0, BTC: 1, ETH: 2 };
 
 export const explorerTx = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
 
-/** Wallet units (6 decimals) <-> dollars. */
 export const toUsd = (v: BN | bigint | number) => Number(v.toString()) / 1e6;
 export const usdBn = (usd: number) => new BN(Math.floor(usd * 1e6).toString());
 
@@ -25,7 +23,6 @@ export interface OraclePrice {
   publishTime: number; // unix seconds
 }
 
-/** Reads a Pyth PriceUpdateV2 account: price in USD and its publish time. */
 export function parsePriceUpdate(data: Uint8Array): OraclePrice | null {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   let off = 8 + 32;
@@ -43,7 +40,6 @@ export const daysOf = (index: number) => (DURATIONS[index]?.seconds ?? 86400) / 
 export const sideOf = (v: object): Side => (Object.keys(v)[0] === "long" ? "long" : "short");
 export const sideArg = (s: Side) => (s === "long" ? { long: {} } : { short: {} });
 
-/** Decoded on-chain position with plain numbers. */
 export interface ChainPosition {
   address: string;
   owner: string;
@@ -67,7 +63,6 @@ export interface ChainPosition {
   filledBps: number;
 }
 
-// Anchor's decoded account; typed loosely because BN fields arrive as objects.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function decodePosition(address: string, a: any): ChainPosition {
   const days = daysOf(a.durationIndex);
@@ -96,7 +91,6 @@ export function decodePosition(address: string, a: any): ChainPosition {
   };
 }
 
-/** Leaderboard rows from settled on-chain positions. */
 export function leaderRows(positions: ChainPosition[], since: number): LeaderRow[] {
   const by = new Map<string, ChainPosition[]>();
   for (const p of positions) {
@@ -150,7 +144,6 @@ const PROGRAM_ERRORS: Record<number, string> = {
   6304: "Already claimed.",
 };
 
-/** Turns wallet, RPC and program errors into one plain sentence. */
 export function errorMessage(e: unknown, logs: string[] = []): string {
   const text = [e instanceof Error ? e.message : String(e), ...logs].join("\n");
   const anchor = /Error Number: (\d+)/.exec(text);

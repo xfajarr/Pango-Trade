@@ -1,11 +1,9 @@
 import { MARKETS, MARKET_SYMBOL, type Market } from '@pango/sdk';
 
 const HOURS_PER_YEAR = 24 * 365;
-// ponytail: a 30% floor keeps a calm week from underpricing the vault; replace with implied vol later.
 const FLOOR_BPS = 3_000;
 const CAP_BPS = 30_000;
 
-/** Annualized realized volatility from the last 7 days of Hyperliquid 1h candles, in bps. */
 export async function realizedVolBps(market: Market): Promise<number> {
   const endTime = Date.now();
   const res = await fetch('https://api.hyperliquid.xyz/info', {

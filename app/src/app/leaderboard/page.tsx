@@ -29,7 +29,6 @@ export default function LeaderboardPage() {
   const [rows, setRows] = useState<LeaderRow[] | null>(null);
   const [act, setAct] = useState<Activity | null>(null);
 
-  // On-chain: rank settled positions and derive activity straight from the program accounts.
   useEffect(() => {
     if (!all) return;
     const since = Number.isFinite(PERIODS[period].ms) ? Date.now() - PERIODS[period].ms : 0;

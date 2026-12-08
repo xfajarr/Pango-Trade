@@ -8,7 +8,6 @@ import type { ChainPosition, OraclePrice } from "@/lib/chain";
 export type Dollar = "pangoUsd" | "circleUsdc";
 export const DOLLAR_LABEL: Record<Dollar, string> = { pangoUsd: "pangoUSD", circleUsdc: "USDC" };
 
-/** Outcome of a wallet action: a message for the toast, and the tx when one landed. */
 export type Result<T> = { ok: true; value: T; sig?: string } | { ok: false; error: string };
 
 export interface VaultView {
@@ -17,7 +16,6 @@ export interface VaultView {
   vol: Record<Asset, number>; // annualized, e.g. 0.6
   balance: number; // dollars held by the vault
   locked: number;
-  /** Largest new reserve the vault accepts now, per side, under the 80% / 40% caps. */
   room: Record<Side, number>;
 }
 
@@ -45,7 +43,6 @@ export interface PangoCtx {
   positionValue: (p: Position) => number;
   fade: (p: BookPosition, frac: number) => Promise<Result<Fill>>;
   fillValue: (f: Fill) => number;
-  /** Present when trading on-chain (the default); absent in `?demo=1` paper mode. */
   chain?: ChainState;
 }
 

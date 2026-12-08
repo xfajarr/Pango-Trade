@@ -166,7 +166,6 @@ export default function FadePage() {
       if (window.matchMedia("(max-width: 760px)").matches) setView("grid"); // the table doesn't fit a phone
       else if (v === "grid" || v === "list") setView(v);
     } catch {
-      /* ignore */
     }
   }, []);
   const pickView = (v: "list" | "grid") => {
@@ -174,7 +173,6 @@ export default function FadePage() {
     try {
       localStorage.setItem("pango:fade-view", v);
     } catch {
-      /* ignore */
     }
   };
   const [closing, setClosing] = useState<string | null>(null);
@@ -186,7 +184,6 @@ export default function FadePage() {
   const [busy, setBusy] = useState<string | null>(null);
   const chain = t.chain;
   const unit = chain ? DOLLAR_LABEL[chain.dollar] : "USDC";
-  // On-chain, price fades the way the program does: the Pyth price and the vault's volatility.
   const spotOf = (a: Asset) => chain?.oracle[a]?.price ?? assets[a].price;
   const volOf = (a: Asset) => chain?.vault?.vol[a] ?? assets[a].vol;
 

@@ -1,7 +1,5 @@
 "use client";
 
-// Trading state. On-chain against the devnet program by default (state/chain.tsx); `?demo=1` keeps
-// the paper book: the same pricing math, held in localStorage.
 
 import { useCallback, useEffect, useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";

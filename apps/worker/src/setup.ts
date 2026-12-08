@@ -1,6 +1,3 @@
-// One-off devnet bootstrap, safe to rerun: creates the pangoUSD mint, both vaults, funds the
-// pangoUSD vault and sets volatility. The admin must hold the program upgrade authority while
-// `initialize_vault` runs; hand it back afterwards.
 import anchor from '@coral-xyz/anchor';
 import { createMint, getOrCreateAssociatedTokenAccount, mintTo, TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { PublicKey, SystemProgram } from '@solana/web3.js';

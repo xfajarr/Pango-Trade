@@ -3,7 +3,6 @@ import anchor from '@coral-xyz/anchor';
 import { Connection, Keypair } from '@solana/web3.js';
 import { createPangoProgram } from '@pango/sdk';
 
-/** A keypair from `<NAME>_SECRET` (JSON byte array, for hosts) or `<NAME>_PATH` (file, for local runs). */
 export function keypair(name: string): Keypair {
   const secret = process.env[`${name}_SECRET`] ?? readFileSync(required(`${name}_PATH`), 'utf8');
   return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(secret)));

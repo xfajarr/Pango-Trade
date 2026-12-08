@@ -8,13 +8,11 @@ export type FaucetConfig = { connection: Connection; faucet: Keypair };
 
 const DAY_MS = 864e5;
 const PER_IP_PER_DAY = 5;
-// Bounds what a wallet farm can drain; pangoUSD itself is free to mint.
 const SOL_BUDGET_PER_DAY = 1;
 
 const body = z.object({ wallet: z.string().min(32).max(44) });
 
 export function createFaucetRoutes({ connection, faucet }: FaucetConfig) {
-  // ponytail: in-memory limits reset on restart, acceptable for a devnet faucet; move to Postgres if abused.
   const lastByWallet = new Map<string, number>();
   const hitsByIp = new Map<string, number[]>();
   let solDay = 0;

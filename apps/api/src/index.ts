@@ -23,7 +23,6 @@ const chainId = normalizeAuthChainId(authChainId);
 const pool = databaseUrl ? createPool(databaseUrl) : undefined;
 const auth: AuthConfig | undefined = pool && origin ? { db: createDb(pool), origin, chainId } : undefined;
 
-// FAUCET_SECRET (JSON byte array) for hosts, FAUCET_PATH for local runs; without either the faucet answers 503.
 const faucetSecret = process.env.FAUCET_SECRET ?? (process.env.FAUCET_PATH ? readFileSync(process.env.FAUCET_PATH, 'utf8') : undefined);
 const faucet = faucetSecret
   ? {

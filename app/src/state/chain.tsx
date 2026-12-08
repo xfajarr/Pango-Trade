@@ -1,8 +1,5 @@
 "use client";
 
-// On-chain trading against the devnet program. Reads the vault, positions, fades and Pyth prices by
-// polling, and sends open / close / fade / claim. Every transaction is simulated first so a program
-// error becomes a plain message without a wallet prompt.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnchorProvider, BN, type Wallet } from "@coral-xyz/anchor";
@@ -91,7 +88,6 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
     try {
       localStorage.setItem("pango:dollar", d);
     } catch {
-      /* ignore */
     }
   };
   const mint = MINTS[dollar];
@@ -106,7 +102,6 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 
-  // Pyth sponsored accounts publish about every 20s; read them every 5s.
   useEffect(() => {
     let alive = true;
     const pull = async () => {
@@ -119,7 +114,6 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
         });
         if (alive) setOracle(next);
       } catch {
-        /* keep last; freshness is checked per use */
       }
     };
     void pull();
@@ -130,7 +124,6 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
     };
   }, [connection]);
 
-  // Vault, every position and fade in it, and the wallet's balance: every 10s and after each tx.
   useEffect(() => {
     let alive = true;
     const pull = async () => {
@@ -151,7 +144,6 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
             vol: { SOL: v.volBps[0] / 1e4, BTC: v.volBps[1] / 1e4, ETH: v.volBps[2] / 1e4 },
             balance: bal,
             locked,
-            // Collateral joins the vault too, so these are conservative.
             room: { long: Math.max(0, Math.min(bal * 0.8 - locked, bal * 0.4 - sideLocked[0])), short: Math.max(0, Math.min(bal * 0.8 - locked, bal * 0.4 - sideLocked[1])) },
           };
         }
@@ -198,7 +190,6 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
     };
   }, [program, connection, vaultKey, mint, publicKey, tick]);
 
-  /** Oracle price when fresh, else the display feed, else null. */
   const spot = useCallback(
     (a: Asset, strict = false) => {
       const o = oracle[a];
@@ -209,7 +200,6 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
   );
   const volOf = useCallback((a: Asset) => vault?.vol[a] || assets[a].vol, [vault, assets]);
 
-  /** Simulates, then asks the wallet to sign and send. Returns the signature or a plain error. */
   const send = useCallback(
     async (ixs: TransactionInstruction[]): Promise<{ sig: string } | { error: string }> => {
       if (!publicKey) return { error: "Connect a wallet first." };

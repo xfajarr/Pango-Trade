@@ -1,6 +1,3 @@
-// Dev-only paper mode for walkthroughs and screenshots: add ?demo=1 (and ?demo=0 to leave it).
-// It acts as a connected wallet so trades can be placed without Phantom, keeps its own paper
-// balance, and never touches the chain. Without it the app trades on devnet.
 // A real wallet always wins over it. Production builds never enable it.
 
 import { readPangoStorage } from "./storage";

@@ -1,7 +1,5 @@
 use crate::market::OracleMarket;
 
-// ponytail: devnet sponsored feeds publish every ~20s, so 15s rejected a third of reads.
-// Tighten back to 15 (and post fresh Hermes updates) before mainnet.
 pub(super) const MAX_PRICE_AGE_SECONDS: i64 = 60;
 pub(super) const MAX_FUTURE_SKEW_SECONDS: i64 = 2;
 pub(super) const MAX_CONFIDENCE_BPS: u128 = 100;

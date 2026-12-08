@@ -74,7 +74,6 @@ export default function PerpsPage() {
   const m = assets[asset];
   const quoteSource = quotes[asset]?.source;
   const c = coin(asset);
-  // On-chain the Pyth account and the vault's volatility price the trade; the display feed only fills gaps.
   const oracle = chain?.oracle[asset];
   const oracleAge = oracle ? Math.max(0, Math.round(now / 1000 - oracle.publishTime)) : Infinity;
   const ready = chain ? oracleAge <= 55 : m.ready;
