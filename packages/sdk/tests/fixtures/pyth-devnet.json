@@ -1,0 +1,21 @@
+{
+  "rpc": "https://api.devnet.solana.com",
+  "slot": 530696549,
+  "receiver": "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ",
+  "markets": {
+    "SolUsd": {
+      "address": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+      "lamports": 5249481291,
+      "data": "IvEjY51+9M1gMUcENA3t3zcf1CRyFI8kjp0abRpesqw6zYt/1dayQwHvDYtv2izrpB2hXUCV0do5Kg0vjtDGx7wPTPrIwoC1bfV0MmEBAAAAg+sUAAAAAAD4////y4EXawAAAADKgRdrAAAAAFAmcmEBAAAAKmkXAAAAAABHyaEfAAAAAAA=",
+      "publishTime": 1796702667,
+      "expectedMicroUsd": "59256639"
+    },
+    "BtcUsd": {
+      "address": "4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo",
+      "lamports": 1823520,
+      "data": "IvEjY51+9M01pwwRFi+/Wg5/fS+W4Z+XsCJGoVaH7mcnlIl0SOZY3gHmLfbItKhf4aZ9tE3BLeXbMw96xmty3GWK/t8PSkFbQ2djr9FHBAAAGfcJcQAAAAD4////t4EXawAAAAC2gRdrAAAAAOAWpqVFBAAA6A4TowAAAADuyKEfAAAAAAA=",
+      "publishTime": 1796702647,
+      "expectedMicroUsd": "47065071215"
+    }
+  }
+}

@@ -96,6 +96,8 @@ The read-only `read_price(market)` instruction reads fully verified Pyth Core SO
 
 On devnet, the shard-0 price-update accounts (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` for SOL/USD, `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo` for BTC/USD) are readable through the public RPC with no Hermes key — and are intentionally rejected while stale. Hermes access for historical or push data needs its own credential, but nothing paid is required for this stage. This is not settlement logic and the program is not deployed.
 
+Run the SBF integration tests with `pnpm build:program` followed by `pnpm --filter @pango/sdk test:oracle`. LiteSVM loads the compiled binary and pinned public Devnet Pyth account snapshots (recorded at slot 530696549), with the clock set to the snapshot time. The suite runs offline and never deploys or posts an oracle update.
+
 ## Data sources
 
 - `/api/prices`: BTC/ETH/SOL snapshots. CoinGecko Analyst (`COINGECKO_PRO_API_KEY`) is preferred when configured; otherwise (or when an Analyst quote is missing/stale) each symbol falls back to a real Hyperliquid L2 best-bid/ask midpoint, and every quote carries its own `source` and `publishTime`. A quote is fresh for 90s; if both upstreams fail the route keeps last-known values (stale, still timestamped) or returns 503. These simulated marks drive paper positions — on-chain settlement design is unchanged.
