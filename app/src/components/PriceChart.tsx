@@ -17,6 +17,7 @@ import {
 } from "lightweight-charts";
 import { loadCandles } from "@/state/market";
 import type { Asset } from "@/lib/pricing";
+import { toCandles, type Tick } from "@/lib/ticks";
 
 export interface ChartLevel {
   price: number;
@@ -35,7 +36,8 @@ export interface ChartMark {
 
 const CANDLE_REFRESH_MS = 15_000;
 
-export function PriceChart({ asset, granularity, levels, marks = [], fit = false }: { asset: Asset; granularity: number; levels: ChartLevel[]; marks?: ChartMark[]; fit?: boolean }) {
+export function PriceChart({ asset, granularity, levels, marks = [], fit = false, ticks }: { asset: Asset; granularity: number; levels: ChartLevel[]; marks?: ChartMark[]; fit?: boolean; ticks?: Tick[] }) {
+  const fromTicks = asset === "SIM" || granularity < 60;
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -75,8 +77,56 @@ export function PriceChart({ asset, granularity, levels, marks = [], fit = false
     };
   }, []);
 
-  // initial + 15s snapshot refresh on asset / timeframe change
   useEffect(() => {
+    chart.current?.timeScale().applyOptions({ secondsVisible: granularity < 60 });
+    series.current?.applyOptions({ priceFormat: { type: "price", precision: asset === "BTC" ? 0 : 2, minMove: asset === "BTC" ? 1 : 0.01 } });
+  }, [asset, granularity]);
+
+  const shown = useRef(0);
+  useEffect(() => {
+    shown.current = 0;
+    series.current?.setData([]);
+  }, [asset, granularity, fromTicks]);
+
+  useEffect(() => {
+    const s = series.current;
+    if (!s || !ticks?.length) return;
+    if (fromTicks) {
+      const candles = toCandles(ticks, granularity);
+      s.setData(candles.map((c) => ({ ...c, time: c.time as UTCTimestamp })));
+      if (!shown.current) {
+        if (fit) chart.current?.timeScale().fitContent();
+        else chart.current?.timeScale().scrollToRealTime();
+        setLoaded((n) => n + 1);
+      }
+      shown.current = candles.length;
+      setCandleStatus("ready");
+      return;
+    }
+    const bars = s.data();
+    const last = bars[bars.length - 1] as { time: number; open: number; high: number; low: number; close: number } | undefined;
+    if (!last) return;
+    for (const t of ticks) {
+      const time = Math.floor(t.time / granularity) * granularity;
+      if (time < last.time) continue;
+      if (time === last.time) {
+        last.high = Math.max(last.high, t.price);
+        last.low = Math.min(last.low, t.price);
+        last.close = t.price;
+        s.update({ ...last, time: last.time as UTCTimestamp });
+      } else {
+        const bar = { time, open: last.close, high: Math.max(last.close, t.price), low: Math.min(last.close, t.price), close: t.price };
+        s.update({ ...bar, time: bar.time as UTCTimestamp });
+        Object.assign(last, bar);
+      }
+    }
+  }, [ticks, fromTicks, granularity, fit]);
+
+  useEffect(() => {
+    if (fromTicks) {
+      setCandleStatus("loading");
+      return;
+    }
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let hasData = false;
@@ -84,7 +134,7 @@ export function PriceChart({ asset, granularity, levels, marks = [], fit = false
     setCandleStatus("loading");
     async function pull() {
       try {
-        const candles = await loadCandles(asset, granularity, 240, controller.signal);
+        const candles = await loadCandles(asset as Exclude<Asset, "SIM">, granularity, 240, controller.signal);
         const s = series.current;
         if (controller.signal.aborted || !s) return;
         if (!candles.length) throw new Error("No candles");
@@ -108,7 +158,7 @@ export function PriceChart({ asset, granularity, levels, marks = [], fit = false
       controller.abort();
       clearTimeout(timer);
     };
-  }, [asset, granularity, fit]);
+  }, [asset, granularity, fit, fromTicks]);
 
   // floor / cap / breakeven lines
   useEffect(() => {
@@ -145,7 +195,7 @@ export function PriceChart({ asset, granularity, levels, marks = [], fit = false
     <>
       <div ref={el} style={{ position: "absolute", inset: 0 }} />
       {candleStatus === "loading" || candleStatus === "unavailable" ? (
-        <p className="candle-status" role="status">{candleStatus === "loading" ? "Loading candles..." : "Candle history unavailable. Retrying..."}</p>
+        <p className="candle-status" role="status">{candleStatus === "loading" ? (fromTicks ? "Waiting for live prices..." : "Loading candles...") : "Candle history unavailable. Retrying..."}</p>
       ) : candleStatus === "delayed" ? (
         <span className="candle-source muted" role="status">Candles delayed</span>
       ) : null}
