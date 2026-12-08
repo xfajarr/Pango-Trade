@@ -2,6 +2,7 @@ import { Container } from '@cloudflare/containers';
 
 type Env = {
   KEEPER: DurableObjectNamespace<Keeper>;
+  STATUS_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   PANGO_ADMIN_SECRET: string;
   PYTH_API_KEY: string;
   SOLANA_RPC_URL?: string;
@@ -33,6 +34,10 @@ const keeper = (env: Env) => env.KEEPER.get(env.KEEPER.idFromName('keeper'));
 export default {
   async fetch(request: Request, env: Env) {
     if (new URL(request.url).pathname !== '/status') return new Response('Not found', { status: 404 });
+    const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+    if (env.STATUS_LIMIT && !(await env.STATUS_LIMIT.limit({ key: ip })).success) {
+      return Response.json({ error: 'Too many requests' }, { status: 429, headers: { 'retry-after': '60' } });
+    }
     return Response.json({ status: await keeper(env).ensure() });
   },
   async scheduled(_event: ScheduledController, env: Env) {
