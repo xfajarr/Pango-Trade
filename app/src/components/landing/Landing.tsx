@@ -115,7 +115,7 @@ export function Landing() {
         <div className="lp-hero-dots" aria-hidden="true"><DotGlow origin={[0.5, 0.05]} reach={0.42} strength={0.75} /></div>
         <div className="lp-wrap lp-hero-in">
           <span className="lp-eyebrow lp-rise" style={{ animationDelay: "0.05s" }}><i />Perps that settle like predictions · Solana devnet</span>
-          <Rise as="h1" className="lp-h1" delay={150} step={90} lines={["Leverage without", { t: "liquidation.", c: "accent" }]} />
+          <Rise as="h1" className="lp-h1" delay={150} step={90} lines={["No liquidation", { t: "before expiry.", c: "accent" }]} />
           <p className="lp-sub lp-rise" style={{ animationDelay: "0.55s" }}>
             Long or short SOL, BTC and ETH with up to 50x. Your floor is only checked at expiry, so a wick can&apos;t take you out.
             Profit is capped at ~3x your stake, and the stake can still go to $0.
