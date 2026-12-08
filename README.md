@@ -92,6 +92,8 @@ For local deployment from a fresh checkout, run `pnpm build:program` once to gen
 
 When the frontend or worker is ready to consume the SDK, add `"@pango/sdk": "workspace:*"` to that package's dependencies.
 
+The program also exposes a read-only `read_sol_price` instruction: SOL/USD only, on the original Pyth Core Receiver (devnet). It returns a `u64` price in 6-decimal USD units and only accepts a fully verified update at most 15 seconds old, no more than 2 seconds in the future, with a confidence interval within 1%. The shard-0 SOL/USD price-update account (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`) is readable through the public devnet RPC with no Hermes key — and is intentionally rejected while stale. Hermes access for historical or push data needs its own credential, but nothing paid is required for this stage. This is not settlement logic and the program is not deployed.
+
 ## Data sources
 
 - `/api/prices`: BTC/ETH/SOL snapshots. CoinGecko Analyst (`COINGECKO_PRO_API_KEY`) is preferred when configured; otherwise (or when an Analyst quote is missing/stale) each symbol falls back to a real Hyperliquid L2 best-bid/ask midpoint, and every quote carries its own `source` and `publishTime`. A quote is fresh for 90s; if both upstreams fail the route keeps last-known values (stale, still timestamped) or returns 503. These simulated marks drive paper positions — on-chain settlement design is unchanged.
