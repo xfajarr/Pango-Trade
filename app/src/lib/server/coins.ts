@@ -25,9 +25,12 @@ interface GeckoMarket {
 
 export async function getCoins(): Promise<Coin[]> {
   if (cache && Date.now() - cache.at < 60e3) return cache.coins;
-  const url = `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${COIN_IDS.join(",")}&price_change_percentage=24h`;
+  const pro = process.env.COINGECKO_PRO_API_KEY;
+  const host = pro ? "https://pro-api.coingecko.com" : "https://api.coingecko.com";
+  const url = `${host}/api/v3/coins/markets?vs_currency=usd&ids=${COIN_IDS.join(",")}&price_change_percentage=24h`;
   const headers: Record<string, string> = { accept: "application/json" };
-  if (process.env.COINGECKO_API_KEY) headers["x-cg-demo-api-key"] = process.env.COINGECKO_API_KEY;
+  if (pro) headers["x-cg-pro-api-key"] = pro;
+  else if (process.env.COINGECKO_API_KEY) headers["x-cg-demo-api-key"] = process.env.COINGECKO_API_KEY;
   const res = await fetch(url, { headers, cache: "no-store" });
   if (!res.ok) {
     if (cache) return cache.coins; // serve stale on rate limit
