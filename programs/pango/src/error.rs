@@ -32,4 +32,22 @@ pub enum PangoError {
     InvalidAmount,
     #[msg("Withdrawal would spend reserved collateral")]
     InsufficientAvailableBalance,
+
+    // Position errors start at 6200.
+    #[msg("Opening positions is paused")]
+    TradingPaused = 200,
+    #[msg("SOL volatility has not been set or has expired")]
+    StaleVolatility,
+    #[msg("Volatility is outside the supported range")]
+    InvalidVolatility,
+    #[msg("Position terms are outside the supported range")]
+    InvalidPositionTerms,
+    #[msg("Price or quantity exceeded the trader's limit")]
+    SlippageExceeded,
+    #[msg("Position would exceed vault utilization limits")]
+    UtilizationExceeded,
+    #[msg("Position has already settled")]
+    AlreadySettled,
+    #[msg("Position accounting overflow or reserve mismatch")]
+    PositionAccounting,
 }

@@ -5,10 +5,11 @@ mod tests;
 
 pub mod quote;
 
+use anchor_lang::prelude::{borsh, AnchorDeserialize, AnchorSerialize, InitSpace};
 use config::QUANTITY_SCALE;
 pub use error::SpreadError;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(AnchorSerialize, AnchorDeserialize, InitSpace, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpreadSide {
     Long,
     Short,

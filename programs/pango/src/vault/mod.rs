@@ -1,8 +1,8 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
 
-mod config;
-mod state;
+pub(crate) mod config;
+pub(crate) mod state;
 
 use crate::error::PangoError as VaultError;
 use crate::program::Pango;
@@ -45,6 +45,10 @@ pub(crate) fn initialize(ctx: Context<InitializeVault>) -> Result<()> {
         admin: ctx.accounts.admin.key(),
         mint: ctx.accounts.mint.key(),
         total_locked: 0,
+        side_locked: [0; 2],
+        paused: true,
+        sol_vol_bps: 0,
+        vol_updated_at: 0,
     });
     Ok(())
 }
@@ -79,17 +83,37 @@ pub(crate) fn withdraw(ctx: Context<ManageVault>, amount: u64) -> Result<()> {
         remaining >= accounts.vault.total_locked,
         VaultError::InsufficientAvailableBalance
     );
-    let mint = accounts.mint.key();
-    let bump = [ctx.bumps.vault];
-    let signer = [VAULT_SEED, mint.as_ref(), bump.as_ref()];
+    transfer_from_vault(
+        &accounts.token_program,
+        &accounts.mint,
+        &accounts.vault,
+        &accounts.vault_token,
+        &accounts.admin_token,
+        ctx.bumps.vault,
+        amount,
+    )
+}
+
+pub(crate) fn transfer_from_vault<'info>(
+    token_program: &Program<'info, Token>,
+    mint: &Account<'info, Mint>,
+    vault: &Account<'info, Vault>,
+    source: &Account<'info, TokenAccount>,
+    destination: &Account<'info, TokenAccount>,
+    vault_bump: u8,
+    amount: u64,
+) -> Result<()> {
+    let mint_key = mint.key();
+    let bump = [vault_bump];
+    let signer = [VAULT_SEED, mint_key.as_ref(), bump.as_ref()];
     token::transfer_checked(
         CpiContext::new_with_signer(
-            accounts.token_program.to_account_info(),
+            token_program.to_account_info(),
             TransferChecked {
-                from: accounts.vault_token.to_account_info(),
-                mint: accounts.mint.to_account_info(),
-                to: accounts.admin_token.to_account_info(),
-                authority: accounts.vault.to_account_info(),
+                from: source.to_account_info(),
+                mint: mint.to_account_info(),
+                to: destination.to_account_info(),
+                authority: vault.to_account_info(),
             },
             &[&signer],
         ),

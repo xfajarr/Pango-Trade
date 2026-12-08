@@ -14,6 +14,10 @@ pub struct EntryQuote {
     pub reserve_micro_usdc: u64,
 }
 
+pub fn valid_volatility(vol_bps: u32) -> bool {
+    (MIN_VOL_BPS..=MAX_VOL_BPS).contains(&vol_bps)
+}
+
 pub fn duration_seconds(index: u8) -> Result<i64, SpreadError> {
     Ok(duration(index)?.0)
 }
@@ -40,7 +44,7 @@ pub fn entry_quote(
     if !(MIN_COLLATERAL..=MAX_COLLATERAL).contains(&collateral) {
         return Err(SpreadError::InvalidCollateral);
     }
-    if !(MIN_VOL_BPS..=MAX_VOL_BPS).contains(&vol_bps) {
+    if !valid_volatility(vol_bps) {
         return Err(SpreadError::InvalidVolatility);
     }
     if entry == 0 {

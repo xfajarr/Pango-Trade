@@ -1,0 +1,265 @@
+use anchor_lang::prelude::*;
+use anchor_spl::token::{self, Mint, Token, TokenAccount, TransferChecked};
+use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
+
+mod config;
+mod state;
+
+use crate::error::PangoError;
+use crate::spread::quote::{duration_seconds, entry_quote, valid_volatility};
+use crate::spread::{Spread, SpreadSide};
+use crate::vault::config::{USDC_DECIMALS, VAULT_SEED, VAULT_TOKEN_SEED};
+use crate::vault::{state::Vault, transfer_from_vault};
+use crate::{oracle, OracleMarket};
+use config::*;
+use state::Position;
+
+#[derive(AnchorSerialize, AnchorDeserialize)]
+pub struct OpenPositionArgs {
+    pub nonce: u64,
+    pub side: SpreadSide,
+    pub leverage: u8,
+    pub duration_index: u8,
+    pub collateral: u64,
+    pub limit_price: u64,
+    pub min_quantity_nanos: u64,
+}
+
+#[derive(Accounts)]
+pub struct ConfigurePerps<'info> {
+    pub admin: Signer<'info>,
+    #[account(mut, seeds = [VAULT_SEED, vault.mint.as_ref()], bump, has_one = admin)]
+    pub vault: Account<'info, Vault>,
+}
+
+#[derive(Accounts)]
+#[instruction(args: OpenPositionArgs)]
+pub struct OpenPosition<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    pub mint: Box<Account<'info, Mint>>,
+    #[account(mut, seeds = [VAULT_SEED, mint.key().as_ref()], bump, has_one = mint)]
+    pub vault: Box<Account<'info, Vault>>,
+    #[account(mut, seeds = [VAULT_TOKEN_SEED, vault.key().as_ref()], bump, token::mint = mint, token::authority = vault)]
+    pub vault_token: Box<Account<'info, TokenAccount>>,
+    #[account(mut, token::mint = mint, token::authority = owner)]
+    pub owner_token: Box<Account<'info, TokenAccount>>,
+    #[account(init, payer = owner, space = 8 + Position::INIT_SPACE, seeds = [POSITION_SEED, owner.key().as_ref(), &args.nonce.to_le_bytes()], bump)]
+    pub position: Box<Account<'info, Position>>,
+    pub price_update: Box<Account<'info, PriceUpdateV2>>,
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct SettlePosition<'info> {
+    /// CHECK: Bound by `position.owner` and only used to verify the payout account authority.
+    pub owner: UncheckedAccount<'info>,
+    pub mint: Box<Account<'info, Mint>>,
+    #[account(mut, seeds = [VAULT_SEED, mint.key().as_ref()], bump, has_one = mint)]
+    pub vault: Box<Account<'info, Vault>>,
+    #[account(mut, seeds = [VAULT_TOKEN_SEED, vault.key().as_ref()], bump, token::mint = mint, token::authority = vault)]
+    pub vault_token: Box<Account<'info, TokenAccount>>,
+    #[account(mut, token::mint = mint, token::authority = owner)]
+    pub owner_token: Box<Account<'info, TokenAccount>>,
+    #[account(mut, seeds = [POSITION_SEED, owner.key().as_ref(), &position.nonce.to_le_bytes()], bump, has_one = owner, has_one = vault)]
+    pub position: Box<Account<'info, Position>>,
+    pub price_update: Box<Account<'info, PriceUpdateV2>>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[event]
+pub struct PositionOpened {
+    pub position: Pubkey,
+    pub owner: Pubkey,
+    pub side: SpreadSide,
+    pub entry_price: u64,
+    pub collateral: u64,
+    pub reserve: u64,
+    pub expiry: i64,
+}
+
+#[event]
+pub struct PositionSettled {
+    pub position: Pubkey,
+    pub owner: Pubkey,
+    pub settlement_price: u64,
+    pub publish_time: i64,
+    pub payout: u64,
+}
+
+fn side_index(side: SpreadSide) -> usize {
+    match side {
+        SpreadSide::Long => 0,
+        SpreadSide::Short => 1,
+    }
+}
+
+pub(crate) fn configure(ctx: Context<ConfigurePerps>, paused: bool, vol_bps: u32) -> Result<()> {
+    require!(valid_volatility(vol_bps), PangoError::InvalidVolatility);
+    let vault = &mut ctx.accounts.vault;
+    vault.paused = paused;
+    vault.sol_vol_bps = vol_bps;
+    vault.vol_updated_at = Clock::get()?.unix_timestamp;
+    Ok(())
+}
+
+pub(crate) fn open(ctx: Context<OpenPosition>, args: OpenPositionArgs) -> Result<()> {
+    let a = ctx.accounts;
+    require!(!a.vault.paused, PangoError::TradingPaused);
+    let now = Clock::get()?.unix_timestamp;
+    require!(
+        a.vault.vol_updated_at > 0
+            && a.vault.vol_updated_at <= now
+            && now - a.vault.vol_updated_at <= VOL_MAX_AGE_SECONDS,
+        PangoError::StaleVolatility
+    );
+    let entry_price = oracle::read_price(&a.price_update, OracleMarket::SolUsd, now)?;
+    let within_limit = match args.side {
+        SpreadSide::Long => entry_price <= args.limit_price,
+        SpreadSide::Short => entry_price >= args.limit_price,
+    };
+    require!(
+        args.limit_price > 0 && within_limit,
+        PangoError::SlippageExceeded
+    );
+    let q = entry_quote(
+        args.side,
+        entry_price,
+        args.leverage,
+        args.duration_index,
+        args.collateral,
+        a.vault.sol_vol_bps,
+    )
+    .map_err(|_| error!(PangoError::InvalidPositionTerms))?;
+    require!(
+        q.quantity_nanos >= args.min_quantity_nanos,
+        PangoError::SlippageExceeded
+    );
+    let secs = duration_seconds(args.duration_index)
+        .map_err(|_| error!(PangoError::InvalidPositionTerms))?;
+    let expiry = now
+        .checked_add(secs)
+        .ok_or(PangoError::PositionAccounting)?;
+    let reserve = q.reserve_micro_usdc;
+    let idx = side_index(args.side);
+    let total = a
+        .vault
+        .total_locked
+        .checked_add(reserve)
+        .ok_or(PangoError::PositionAccounting)?;
+    let side = a.vault.side_locked[idx]
+        .checked_add(reserve)
+        .ok_or(PangoError::PositionAccounting)?;
+    let equity = a
+        .vault_token
+        .amount
+        .checked_add(args.collateral)
+        .ok_or(PangoError::PositionAccounting)?;
+    require!(
+        u128::from(total) * BPS <= u128::from(equity) * MAX_UTILIZATION_BPS
+            && u128::from(side) * BPS <= u128::from(equity) * MAX_SIDE_BPS,
+        PangoError::UtilizationExceeded
+    );
+    token::transfer_checked(
+        CpiContext::new(
+            a.token_program.to_account_info(),
+            TransferChecked {
+                from: a.owner_token.to_account_info(),
+                mint: a.mint.to_account_info(),
+                to: a.vault_token.to_account_info(),
+                authority: a.owner.to_account_info(),
+            },
+        ),
+        args.collateral,
+        USDC_DECIMALS,
+    )?;
+    a.vault.total_locked = total;
+    a.vault.side_locked[idx] = side;
+    a.position.set_inner(Position {
+        owner: a.owner.key(),
+        vault: a.vault.key(),
+        nonce: args.nonce,
+        side: args.side,
+        leverage: args.leverage,
+        duration_index: args.duration_index,
+        collateral: args.collateral,
+        fee: q.fee,
+        entry_price,
+        floor: q.floor,
+        cap: q.cap,
+        quantity_nanos: q.quantity_nanos,
+        reserve,
+        expiry,
+        settled: false,
+        settlement_price: 0,
+        payout: 0,
+    });
+    emit!(PositionOpened {
+        position: a.position.key(),
+        owner: a.owner.key(),
+        side: args.side,
+        entry_price,
+        collateral: args.collateral,
+        reserve,
+        expiry,
+    });
+    Ok(())
+}
+
+pub(crate) fn settle(ctx: Context<SettlePosition>) -> Result<()> {
+    let a = ctx.accounts;
+    let p = &mut a.position;
+    require!(!p.settled, PangoError::AlreadySettled);
+    let price = oracle::read_expiry_price(
+        &a.price_update,
+        OracleMarket::SolUsd,
+        p.expiry,
+        Clock::get()?.unix_timestamp,
+    )?;
+    let spread = Spread::new(p.side, p.floor, p.cap, p.quantity_nanos)
+        .map_err(|_| error!(PangoError::PositionAccounting))?;
+    let payout = spread
+        .payout_micro_usdc(price)
+        .map_err(|_| error!(PangoError::PositionAccounting))?;
+    require!(payout <= p.reserve, PangoError::PositionAccounting);
+    let idx = side_index(p.side);
+    let total = a
+        .vault
+        .total_locked
+        .checked_sub(p.reserve)
+        .ok_or(PangoError::PositionAccounting)?;
+    let side = a.vault.side_locked[idx]
+        .checked_sub(p.reserve)
+        .ok_or(PangoError::PositionAccounting)?;
+    let remaining = a
+        .vault_token
+        .amount
+        .checked_sub(payout)
+        .ok_or(PangoError::PositionAccounting)?;
+    require!(remaining >= total, PangoError::PositionAccounting);
+    if payout > 0 {
+        transfer_from_vault(
+            &a.token_program,
+            &a.mint,
+            &a.vault,
+            &a.vault_token,
+            &a.owner_token,
+            ctx.bumps.vault,
+            payout,
+        )?;
+    }
+    a.vault.total_locked = total;
+    a.vault.side_locked[idx] = side;
+    p.settled = true;
+    p.settlement_price = price;
+    p.payout = payout;
+    emit!(PositionSettled {
+        position: p.key(),
+        owner: a.owner.key(),
+        settlement_price: price,
+        publish_time: a.price_update.price_message.publish_time,
+        payout,
+    });
+    Ok(())
+}

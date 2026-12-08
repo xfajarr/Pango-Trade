@@ -4,10 +4,12 @@ use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 mod error;
 mod market;
 mod oracle;
+mod position;
 pub mod spread;
 mod vault;
 
 pub use market::OracleMarket;
+pub use position::*;
 pub use vault::*;
 
 declare_id!("7ENCBUJDm1Pc12oK6pFZ3UvjRuDgTxLfFTwFmY6NqWZo");
@@ -38,6 +40,18 @@ pub mod pango {
 
     pub fn withdraw_vault(ctx: Context<ManageVault>, amount: u64) -> Result<()> {
         vault::withdraw(ctx, amount)
+    }
+
+    pub fn configure_perps(ctx: Context<ConfigurePerps>, paused: bool, vol_bps: u32) -> Result<()> {
+        position::configure(ctx, paused, vol_bps)
+    }
+
+    pub fn open_position(ctx: Context<OpenPosition>, args: OpenPositionArgs) -> Result<()> {
+        position::open(ctx, args)
+    }
+
+    pub fn settle_position(ctx: Context<SettlePosition>) -> Result<()> {
+        position::settle(ctx)
     }
 
     pub fn read_expiry_price(

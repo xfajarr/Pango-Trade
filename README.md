@@ -100,9 +100,11 @@ Run the SBF integration tests with `pnpm build:program` followed by `pnpm --filt
 
 `read_expiry_price(market, expiry)` is the shared settlement gate for Perps and Fade: it accepts only the fully verified Pyth update that first covers the expiry — previous publish time strictly before expiry, publish time at or after it, and at most 60 seconds late. Keeper delay is fine, but a publish ahead of the chain clock or later than the cap is rejected, and there is no fallback to a latest or paper price. It only reads; it does not open, settle, or move tokens, and real position instructions will bind expiry and market from on-chain state rather than transaction arguments.
 
-The Rust `spread` module provides capped long/short payout and max-reserve math for Perps and Fade. Oracle prices and collateral use 6 decimals, quantity uses 9. Reserve rounds up; settlement payout rounds down. This code does not quote entry terms, lock funds, or settle positions.
+The Rust `spread` module computes fixed-point entry quotes, capped long/short payouts, and maximum reserves. Oracle prices and collateral use 6 decimals; quantity uses 9. Reserve rounds up and settlement payout rounds down.
 
-Perps Devnet vault instructions: `initialize_vault`, `fund_vault`, `withdraw_vault`. Initialization requires the program upgrade authority and the canonical Devnet USDC mint. The token account is PDA-controlled; withdrawals cannot spend `total_locked`. LiteSVM tests run after `pnpm build:program` via `pnpm --filter @pango/sdk test:vault`. Position creation, payouts and Fade are not connected yet.
+Perps Devnet vault instructions: `initialize_vault`, `fund_vault`, `withdraw_vault`. Initialization requires the program upgrade authority and the canonical Devnet USDC mint. The token account is PDA-controlled; withdrawals cannot spend `total_locked`. After `pnpm build:program`, run the LiteSVM tests with `pnpm --filter @pango/sdk test:vault`.
+
+For SOL Perps, `configure_perps` sets a time-limited volatility input and can pause new positions. `open_position` quotes the spread and reserves its full capped payout. Anyone can call `settle_position` with the verified Pyth update covering expiry; funds go only to the position owner's USDC account. Settled positions remain as receipts and their nonces cannot be reused. If the exact update cannot be sourced, settlement waits rather than substituting a spot price. There is no early close, Fade, or deployment yet.
 
 ## Data sources
 
