@@ -3,6 +3,8 @@ mod error;
 #[cfg(test)]
 mod tests;
 
+pub mod quote;
+
 use config::QUANTITY_SCALE;
 pub use error::SpreadError;
 
