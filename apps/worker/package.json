@@ -8,13 +8,16 @@
     "start": "node --env-file-if-exists=.env src/keeper.ts",
     "smoke": "node --env-file-if-exists=.env src/smoke.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "e2e": "node --env-file-if-exists=.env src/e2e.ts"
+    "e2e": "node --env-file-if-exists=.env src/e2e.ts",
+    "cf:deploy": "wrangler deploy"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "wrangler": "4.171.1"
   },
   "dependencies": {
+    "@cloudflare/containers": "^0.3.7",
     "@coral-xyz/anchor": "0.32.1",
     "@pango/sdk": "workspace:*",
     "@pythnetwork/pyth-solana-receiver": "0.17.0",
