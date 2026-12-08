@@ -30,7 +30,8 @@ export function toCandles(ticks: Tick[], g: number): Candle[] {
       last.low = Math.min(last.low, price);
       last.close = price;
     } else if (!last || t > last.time) {
-      out.push({ time: t, open: price, high: price, low: price, close: price });
+      const open = last ? last.close : price;
+      out.push({ time: t, open, high: Math.max(open, price), low: Math.min(open, price), close: price });
     }
   }
   return out;
