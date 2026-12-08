@@ -2,7 +2,7 @@ import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAd
 import { createRequire } from 'node:module';
 import { Transaction, type PublicKey, type TransactionInstruction } from '@solana/web3.js';
 import anchor from '@coral-xyz/anchor';
-import { MINTS, PYTH_FEEDS, SIM_MARKET, marketOf, simMove, simOracleAddress, simScenarioAt, vaultAddress, vaultTokenAddress, type Market } from '@pango/sdk';
+import { MINTS, PYTH_FEEDS, SIM_MARKET, marketOf, simMoveIn, simOracleAddress, simScenario, simScenarioAt, vaultAddress, vaultTokenAddress, type Market, type SimScenario } from '@pango/sdk';
 import { allVolBps } from './vol.ts';
 import { connection, keypair, log, pango, required } from './env.ts';
 
@@ -60,37 +60,65 @@ async function livePrice(market: Market) {
 
 async function simLatest() {
   const info = await connection.getAccountInfo(SIM_ORACLE, 'confirmed');
-  return info ? Number(info.data.readBigInt64LE(40)) : null;
+  return info ? { time: Number(info.data.readBigInt64LE(40)), price: Number(info.data.readBigUInt64LE(48)) / 1e6 } : null;
 }
 
-const simBase = new Map<number, number>();
+type SimRun = { scenario: SimScenario; startedAt: number; base: number; live: number };
+const PANGO_API_URL = process.env.PANGO_API_URL;
 const CHAIN_CLOCK_LAG_SECONDS = 3;
+const runs: SimRun[] = [];
 let simCursor = 0;
+let simLast = 0;
+
+async function activeScenario(now: number): Promise<{ scenario: SimScenario; startedAt: number }> {
+  if (PANGO_API_URL) {
+    try {
+      const res = await fetch(`${PANGO_API_URL}/api/sim`, { signal: AbortSignal.timeout(2_000) });
+      const body = (await res.json()) as { scenario: { id: string }; startedAt: number };
+      const scenario = simScenario(body.scenario.id);
+      if (res.ok && scenario) return { scenario, startedAt: body.startedAt };
+    } catch {
+      log('sim schedule unreachable, using the built-in cycle');
+    }
+  }
+  const { scenario, start } = simScenarioAt(now);
+  return { scenario, startedAt: start };
+}
+
+function simPriceAt(t: number) {
+  const run = [...runs].reverse().find((r) => r.startedAt <= t) ?? runs[0];
+  const elapsed = t - run.startedAt;
+  const anchor = (run.live / run.base) ** Math.min(1, Math.max(0, elapsed / run.scenario.seconds));
+  return run.base * (1 + simMoveIn(run.scenario, elapsed, t)) * anchor;
+}
 
 async function publishSim() {
   const onChain = await simLatest();
   if (onChain === null) return;
+  if (!simLast) simLast = onChain.price;
   const now = Math.floor(Date.now() / 1000) - CHAIN_CLOCK_LAG_SECONDS;
-  let start = Math.max(onChain + 1, simCursor + 1, now - 300);
+  const active = await activeScenario(now);
+  const last = runs[runs.length - 1];
+  if (!last || last.scenario.id !== active.scenario.id || last.startedAt !== active.startedAt) {
+    runs.push({ ...active, base: simLast || (await livePrice('SolUsd')), live: await livePrice('SolUsd') });
+    if (runs.length > 4) runs.shift();
+    log('sim scenario', { scenario: active.scenario.id, startedAt: active.startedAt, base: runs[runs.length - 1].base });
+  }
+  let start = Math.max(onChain.time + 1, simCursor + 1, now - 300);
   while (start <= now) {
     const times = Array.from({ length: Math.min(SIM_BATCH, now - start + 1) }, (_, i) => start + i);
-    const prices = [];
-    for (const t of times) {
-      const { cycle } = simScenarioAt(t);
-      if (!simBase.has(cycle)) simBase.set(cycle, await livePrice('SolUsd'));
-      prices.push(new anchor.BN(Math.round(simBase.get(cycle)! * (1 + simMove(t)) * 1e6)));
-    }
-    await program.methods.setSimPrices(new anchor.BN(start), prices)
+    const prices = times.map((t) => simPriceAt(t));
+    await program.methods.setSimPrices(new anchor.BN(start), prices.map((p) => new anchor.BN(Math.round(p * 1e6))))
       .accountsPartial({ authority: admin.publicKey, simOracle: SIM_ORACLE }).rpc();
     start += times.length;
     simCursor = start - 1;
+    simLast = prices[prices.length - 1];
   }
-  for (const c of simBase.keys()) if (c < simScenarioAt(now).cycle - 2) simBase.delete(c);
 }
 
 async function settleSim(position: PublicKey, p: { owner: PublicKey; vault: PublicKey; expiry: anchor.BN }, mint: PublicKey) {
   const latest = await simLatest();
-  if (latest === null || latest < p.expiry.toNumber()) return;
+  if (latest === null || latest.time < p.expiry.toNumber()) return;
   const { ata, ix } = ataIx(p.owner, mint);
   const settle = await program.methods.settlePosition().accountsPartial({
     owner: p.owner, mint, vault: p.vault, vaultToken: vaultTokenAddress(p.vault), ownerToken: ata,
