@@ -430,7 +430,12 @@ tr.me td { background: var(--accent-soft); }
 
 /* chart header carries the market stats (no separate market bar) */
 .chart-head { justify-content: flex-start; gap: 18px; }
-.chart-head .seg { margin-left: auto; }
+.chart-head { flex-wrap: nowrap; container-type: inline-size; }
+.chart-head .mkt-stats { min-width: 0; overflow: hidden; }
+.chart-head .chart-tools { margin-left: auto; display: flex; gap: 8px; flex-wrap: nowrap; flex-shrink: 0; }
+@container (max-width: 1250px) { .chart-head .hide-l { display: none; } }
+@container (max-width: 900px) { .chart-head .hide-s { display: none; } }
+.chart-head .chart-tools .seg button { padding: 6px 10px; font-size: 13px; }
 .mkt-stats { display: flex; flex-wrap: wrap; align-items: center; column-gap: 18px; row-gap: 8px; min-width: 0; }
 
 /* ---------- sliding indicator for segmented controls and tabs ---------- */

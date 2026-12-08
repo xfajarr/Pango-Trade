@@ -4,7 +4,7 @@ import { DURATIONS, SIM_DURATIONS, durLabel, maxLevFor } from "@/lib/durations";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
-import { PriceChart, type ChartLevel, type ChartMode, type ChartSegment } from "@/components/PriceChart";
+import { PriceChart, type ChartLevel, type ChartMode } from "@/components/PriceChart";
 import { LiveChart } from "@/components/LiveChart";
 import { autoTimeframe, toCandles } from "@/lib/ticks";
 import { DotGlow } from "@/components/DotGlow";
@@ -143,21 +143,19 @@ export default function PerpsPage() {
   const setTimeframe = (g: number) => setTfPick({ key: focusKey, g });
   const chartMode: ChartMode = modePick ?? (timeframe === 1 ? "line" : "candle");
   const setChartMode = (m: ChartMode) => setModePick(m);
-  const segFrom = viewFrom ?? 0;
-  const segTo = viewTo ?? 0;
-  const segFloor = mine ? mine.floor : q.floor;
-  const segCap = mine ? mine.cap : q.cap;
-  const segBe = mine ? mineBe : q.breakeven;
-  const hasSegs = !!mine || show;
-  const segments = useMemo<ChartSegment[]>(
-    () => hasSegs ? [
-      { price: segFloor, color: "#f8607a", title: mine ? "Your floor" : "Floor", from: mine ? segFrom : anchor, to: segTo },
-      { price: segCap, color: "#34d399", title: mine ? "Your cap" : "Cap", from: mine ? segFrom : anchor, to: segTo },
-      { price: segBe, color: "#e8eaed", title: mine ? "Your breakeven" : "Breakeven", from: mine ? segFrom : anchor, to: segTo },
+  const levels = useMemo<ChartLevel[]>(
+    () => mine ? [
+      { price: mine.floor, color: "#f8607a", title: "Your floor" },
+      { price: mine.cap, color: "#34d399", title: "Your cap" },
+      { price: mineBe, color: "#8a8f98", title: "Your breakeven" },
+    ] : show ? [
+      { price: liq, color: "#f5b94a", title: "Perp liq" },
+      { price: q.floor, color: "#f8607a", title: "Floor" },
+      { price: q.cap, color: "#34d399", title: "Cap" },
+      { price: q.breakeven, color: "#8a8f98", title: "Breakeven" },
     ] : [],
-    [hasSegs, mine, segFrom, segTo, anchor, segFloor, segCap, segBe],
+    [mine, mineBe, show, liq, q.floor, q.cap, q.breakeven],
   );
-  const levels = useMemo<ChartLevel[]>(() => (!mine && show ? [{ price: liq, color: "#f5b94a", title: "Perp liq" }] : []), [mine, show, liq]);
 
   let cta = `${side === "long" ? "Long" : "Short"} ${assetLabel(asset)} ${lev}x with ${usd(collateral, 0)}`;
   let disabled = false;
@@ -211,9 +209,9 @@ export default function PerpsPage() {
                   </>
                 ) : (<>
                 <div className="stat"><span>24h change</span><span className={ch >= 0 ? "up" : "down"}>{m.ready ? pct(ch, 2) : <Skel w={48} />}</span></div>
-                <div className="stat hide-s"><span>24h high</span><span>{c ? px(asset, c.high24h) : <Skel />}</span></div>
-                <div className="stat hide-s"><span>24h low</span><span>{c ? px(asset, c.low24h) : <Skel />}</span></div>
-                <div className="stat hide-s"><span>24h vol</span><span>{c ? compact(c.volume24h) : <Skel />}</span></div>
+                <div className="stat hide-s hide-l"><span>24h high</span><span>{c ? px(asset, c.high24h) : <Skel />}</span></div>
+                <div className="stat hide-s hide-l"><span>24h low</span><span>{c ? px(asset, c.low24h) : <Skel />}</span></div>
+                <div className="stat hide-s hide-l"><span>24h vol</span><span>{c ? compact(c.volume24h) : <Skel />}</span></div>
                 <div className="stat hide-s"><span title="Realized volatility, 7 days">Vol 7d</span><span>{(m.vol * 100).toFixed(0)}%</span></div>
                 {chain ? (
                   <div className="stat hide-s"><span title="The price the program uses: Pyth, verified on-chain">Pyth oracle</span><span>{oracle ? (ready ? `${oracleAge}s old` : "Stale") : "Connecting"}</span></div>
@@ -222,25 +220,23 @@ export default function PerpsPage() {
                 )}
                 </>)}
               </div>
-              <Slide className="seg">
-                {tfs.map((t) => (
-                  <button key={t.g} type="button" aria-pressed={timeframe === t.g} onClick={() => setTimeframe(t.g)} title={t.g === autoTf ? "Matches the time left to settle" : undefined}>
-                    {t.label}
-                  </button>
-                ))}
-              </Slide>
-              <Slide className="seg">
-                {(["candle", "line"] as const).map((m) => (
-                  <button key={m} type="button" aria-pressed={chartMode === m} onClick={() => setChartMode(m)}>{m === "candle" ? "Candles" : "Line"}</button>
-                ))}
-              </Slide>
-              {(chain || sim) && (
+              <div className="chart-tools">
                 <Slide className="seg">
-                  {(["chart", "live"] as const).map((v) => (
-                    <button key={v} type="button" aria-pressed={chartView === v} onClick={() => setChartView(v)}>{v === "chart" ? "Chart" : "Live"}</button>
+                  {tfs.map((t) => (
+                    <button key={t.g} type="button" aria-pressed={timeframe === t.g} onClick={() => setTimeframe(t.g)} title={t.g === autoTf ? "Matches the time left to settle" : undefined}>
+                      {t.label}
+                    </button>
                   ))}
                 </Slide>
-              )}
+                <Slide className="seg">
+                  {(["candle", "line"] as const).map((m) => (
+                    <button key={m} type="button" aria-pressed={chartView === "chart" && chartMode === m} onClick={() => { setChartView("chart"); setChartMode(m); }}>{m === "candle" ? "Candles" : "Line"}</button>
+                  ))}
+                  {(chain || sim) && (
+                    <button type="button" aria-pressed={chartView === "live"} onClick={() => setChartView("live")}>Live</button>
+                  )}
+                </Slide>
+              </div>
             </div>
             {sim && (
               <div className="sim-banner" role="status">
@@ -273,7 +269,7 @@ export default function PerpsPage() {
                   reference={mine ? { value: mineBe, label: "Breakeven" } : show ? { value: q.breakeven, label: "Breakeven" } : undefined}
                 />
               ) : (
-                <PriceChart asset={asset} granularity={timeframe} levels={levels} segments={segments} viewFrom={viewFrom} viewTo={viewTo} ticks={ticks} mode={chartMode} />
+                <PriceChart asset={asset} granularity={timeframe} levels={levels} viewFrom={viewFrom} viewTo={viewTo} ticks={ticks} mode={chartMode} />
               )}
               {show && (
                 <div className="chart-legend">
