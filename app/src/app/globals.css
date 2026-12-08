@@ -166,9 +166,13 @@ tr:last-child td { border-bottom: 0; }
 .inp:focus-within { border-color: var(--accent); }
 .inp input { flex: 1; min-width: 0; background: none; border: 0; outline: none; font-family: var(--font-num); font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--fg); }
 .inp .unit { font-size: 14px; color: var(--muted); }
-.inp .unit-pick { display: flex; align-items: center; gap: 6px; color: var(--fg); font-size: 14px; cursor: pointer; }
-.inp .unit-pick select { background: transparent; border: 0; outline: none; color: inherit; font: inherit; cursor: pointer; padding: 4px 2px; }
-.inp .unit-pick option { background: var(--s2); color: var(--fg); }
+.dollar-pick { position: relative; }
+.dollar-btn { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; color: var(--fg); font-size: 14px; }
+.dollar-btn:hover, .dollar-btn[aria-expanded="true"] { background: var(--s3); }
+.dollar-btn svg { color: var(--muted); }
+.dollar-menu { right: 0; min-width: 150px; }
+.dollar-menu button { display: flex; align-items: center; gap: 8px; }
+.dollar-menu button[aria-selected="true"] { background: var(--s3); }
 .inp .max { height: 28px; padding: 0 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; transition: background 0.2s ease, opacity 0.2s ease; }
 .inp .max:hover:not(:disabled) { background: rgba(255, 107, 19, 0.18); opacity: 1; }
 .inp .max:hover { opacity: 0.88; }
