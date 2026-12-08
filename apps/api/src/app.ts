@@ -4,6 +4,7 @@ import { HTTPException } from 'hono/http-exception';
 import { createAuthRoutes, type AuthConfig } from './auth/routes.js';
 import { createFaucetRoutes, type FaucetConfig } from './faucet/routes.js';
 import { createSimRoutes } from './sim/routes.js';
+import { rateLimit } from './ratelimit.js';
 import { checkDb } from './db/client.js';
 
 export type { AuthConfig };
@@ -19,6 +20,8 @@ export function createApp(auth?: AuthConfig, faucet?: FaucetConfig) {
     await next();
   });
 
+  app.use('*', rateLimit(120));
+  app.post('/api/sim', rateLimit(10, 'sim'));
   app.get('/health', (c) => c.json({ status: 'ok' }));
   app.get('/ready', async (c) => {
     c.header('Cache-Control', 'no-store');
