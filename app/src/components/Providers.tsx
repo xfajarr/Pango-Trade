@@ -10,7 +10,7 @@ import { WalletConnectModalProvider } from "./WalletConnectModal";
 import "@solana/wallet-adapter-react-ui/styles.css";
 
 export function Providers({ children }: { children: React.ReactNode }) {
-  const endpoint = process.env.NEXT_PUBLIC_RPC_URL || clusterApiUrl("devnet");
+  const endpoint = process.env.NEXT_PUBLIC_SOLANA_RPC || process.env.NEXT_PUBLIC_RPC_URL || clusterApiUrl("devnet");
   // Phantom, Solflare, Backpack etc. register themselves through Wallet Standard.
   const wallets = useMemo(() => [], []);
   // Everything here is live, clock-driven client state; render after mount to avoid SSR mismatches.

@@ -6,6 +6,8 @@ import { TokenLogo } from "@/components/TokenLogo";
 import { PositionsTable } from "@/components/PositionsTable";
 import { useToast } from "@/components/Toasts";
 import { START_BALANCE, usePango } from "@/state/pango";
+import { DOLLAR_LABEL } from "@/state/context";
+import { TxLink } from "@/components/TxLink";
 import { pct, shortAddr, shortDate, signedUsd, usd } from "@/lib/format";
 import { userStats } from "@/lib/stats";
 import type { HistoryItem } from "@/lib/types";
@@ -226,10 +228,18 @@ export default function PortfolioPage() {
             <div className="fh"><h2>Wallet</h2></div>
             <div className="form" style={{ gap: 14 }}>
               <div className="rows">
-                <div><span>Devnet USDC</span><span>{usd(t.balance)}</span></div>
+                <div><span>Devnet {t.chain ? DOLLAR_LABEL[t.chain.dollar] : "USDC"}</span><span>{usd(t.balance)}</span></div>
                 <div><span>Locked in positions and fades</span><span>{usd(locked)}</span></div>
               </div>
-              <button className="btn" onClick={() => { t.faucet(); toast("Added 500 devnet USDC", undefined, "up"); }}>Get 500 devnet USDC</button>
+              <button
+                className="btn"
+                onClick={async () => {
+                  const r = await t.faucet();
+                  toast(r.ok ? r.value : r.error, r.ok ? <TxLink sig={r.sig} /> : undefined, r.ok ? "up" : "down");
+                }}
+              >
+                {!t.chain ? "Get 500 paper USDC" : t.chain.dollar === "pangoUsd" ? "Get 1,000 pangoUSD + devnet SOL" : "Get devnet USDC from Circle ↗"}
+              </button>
             </div>
           </div>
         </div>

@@ -10,6 +10,7 @@ import { useToast } from "./Toasts";
 import { TokenLogo } from "./TokenLogo";
 import { DotGlow } from "./DotGlow";
 import { Skel } from "./Skel";
+import { TxLink } from "./TxLink";
 
 const SEGMENTS = 16;
 
@@ -43,7 +44,8 @@ export function FloorChip({ p, S }: { p: Position; S: number }) {
 }
 
 export function PositionsTable({ withClose = true }: { withClose?: boolean }) {
-  const { positions, positionValue, closePosition } = usePango();
+  const { positions, positionValue, closePosition, chain } = usePango();
+  const [busy, setBusy] = useState<string | null>(null);
   const { assets, now } = useMarket();
   const toast = useToast();
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -83,6 +85,7 @@ export function PositionsTable({ withClose = true }: { withClose?: boolean }) {
           {positions.map((p) => {
             const m = assets[p.asset];
             const expired = now >= p.expiry;
+            const cutoff = !expired && chain && p.expiry - now <= 60e3; // the program refuses early close in the last minute
             const S = m.ready ? m.price : p.entry;
             const v = positionValue(p);
             const pnl = v - p.collateral;
@@ -121,20 +124,25 @@ export function PositionsTable({ withClose = true }: { withClose?: boolean }) {
                     {past ? "Past floor" : pct(dist, 1)}
                   </span>
                 </td>
-                <td data-label="Settles in" className="r num">{countdown(p.expiry - now)}</td>
+                <td data-label="Settles in" className="r num" title={expired ? "The keeper settles at the Pyth price at expiry and pays your wallet automatically" : undefined}>
+                  {expired ? "Settling…" : countdown(p.expiry - now)}
+                </td>
                 {withClose && (
                   <td className="r pc-act">
                     <button
                       className={`btn close-btn ${confirm === p.id ? "confirm" : ""}`}
-                      disabled={expired || !m.ready}
-                      title={expired ? "Waiting for settlement" : m.ready ? `Close now for ${usd(v)}` : "Waiting for a fresh market price"}
-                      onClick={() => {
+                      disabled={expired || !!cutoff || busy !== null || (!chain && !m.ready)}
+                      title={expired ? "Settling: the keeper pays your wallet automatically at the expiry price" : cutoff ? "Too close to expiry: it settles at the expiry price" : `Close now for about ${usd(v)}`}
+                      onClick={async () => {
                         if (confirm !== p.id) return setConfirm(p.id);
-                        const got = closePosition(p.id);
                         setConfirm(null);
-                        if (got !== null) {
+                        setBusy(p.id);
+                        const r = await closePosition(p.id).finally(() => setBusy(null));
+                        if (!r.ok) return toast(r.error, undefined, "down");
+                        const got = r.value;
+                        {
                           const side = p.side === "long" ? "Long" : "Short";
-                          toast(`Closed ${p.asset} ${side} ${p.lev}x`, undefined, got >= p.collateral ? "up" : "down", {
+                          toast(`Closed ${p.asset} ${side} ${p.lev}x`, <TxLink sig={r.sig} />, got >= p.collateral ? "up" : "down", {
                             label: "Position closed",
                             value: signedUsd(got - p.collateral),
                             pct: pct((got - p.collateral) / p.collateral, 1),
@@ -144,7 +152,7 @@ export function PositionsTable({ withClose = true }: { withClose?: boolean }) {
                         }
                       }}
                     >
-                      {expired ? "Settling..." : confirm === p.id && m.ready ? `Get ${usd(v)}` : "Close"}
+                      {expired ? "Settling…" : busy === p.id ? "Confirm…" : cutoff ? "Settles soon" : confirm === p.id ? `Get ~${usd(v)}` : "Close"}
                     </button>
                   </td>
                 )}

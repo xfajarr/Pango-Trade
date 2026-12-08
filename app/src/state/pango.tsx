@@ -1,15 +1,20 @@
 "use client";
 
-// Paper-trading state for the demo. Positions follow the exact on-chain math
-// (lib/pricing.ts) but live in localStorage until the Anchor program is deployed.
+// Trading state. On-chain against the devnet program by default (state/chain.tsx); `?demo=1` keeps
+// the paper book: the same pricing math, held in localStorage.
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { useMarket } from "./market";
 import { DAY_MS, YEAR_MS, markValue, payoutAt, quote, spreadValue, type Asset, type Side, volMarkup } from "@/lib/pricing";
+import { fadeTerms } from "@/lib/fade";
 import type { BookPosition, Fill, HistoryItem, Position, TradeEvent } from "@/lib/types";
 import { readPangoStorage } from "@/lib/storage";
 import { DEMO_ADDRESS, isDemo } from "@/lib/demo";
+import { PangoContext, type PangoCtx } from "./context";
+import { ChainProvider } from "./chain";
+
+export { usePango } from "./context";
 
 type Report = Omit<TradeEvent, "key" | "t" | "wallet">;
 
@@ -24,39 +29,8 @@ interface Saved {
   history: HistoryItem[];
 }
 
-interface PangoCtx extends Saved {
-  owner: string | null;
-  demo: boolean;
-  openPosition: (p: { asset: Asset; side: Side; lev: number; days: number; collateral: number }) => Position | string;
-  closePosition: (id: string) => number | null;
-  faucet: () => void;
-  positionValue: (p: Position) => number;
-  fade: (p: BookPosition, frac: number) => Fill | string;
-  fillValue: (f: Fill) => number;
-}
+export { fadeTerms } from "@/lib/fade";
 
-/**
- * Terms of taking `frac` of a position as a fader, priced now: the fader takes over the vault's
- * side at the spread's current value (same vol markup the vault charges), so fills are never stale.
- * premium = what you collect if the trader ends at the floor; stake = what you lock on top.
- */
-export function fadeTerms(
-  p: Pick<BookPosition, "side" | "q" | "floor" | "cap" | "days" | "expiry">,
-  frac: number,
-  S: number,
-  vol: number,
-  now: number,
-) {
-  const T = Math.max((p.expiry - now) / YEAR_MS, 0);
-  const unit = T === 0 ? payoutAt(p.side, 1, p.floor, p.cap, S) : spreadValue(p.side, S, p.floor, p.cap, T, vol * volMarkup(p.days));
-  const maxPayout = frac * p.q * Math.abs(p.cap - p.floor);
-  const premium = Math.min(frac * p.q * unit, maxPayout);
-  const per = frac > 0 ? premium / (frac * p.q) : 0; // trader payout per unit that eats your premium
-  const line = p.side === "long" ? p.floor + per : p.floor - per;
-  return { maxPayout, premium, stake: Math.max(0, maxPayout - premium), line };
-}
-
-const Ctx = createContext<PangoCtx | null>(null);
 const uid = () => Math.random().toString(36).slice(2, 10);
 const fresh = (): Saved => ({ balance: START_BALANCE, positions: [], fills: [], history: [] });
 
@@ -77,8 +51,17 @@ function load(key: string): Saved {
 }
 
 export function PangoProvider({ children }: { children: React.ReactNode }) {
-  const { publicKey } = useWallet();
   const [demo] = useState(isDemo);
+  return demo ? <PaperProvider>{children}</PaperProvider> : <ChainProvider>{children}</ChainProvider>;
+}
+
+type PaperOpen = (p: { asset: Asset; side: Side; lev: number; days: number; collateral: number }) => Position | string;
+const ok = <T,>(value: T) => ({ ok: true as const, value });
+const fail = (error: string) => ({ ok: false as const, error });
+
+function PaperProvider({ children }: { children: React.ReactNode }) {
+  const { publicKey } = useWallet();
+  const demo = true;
   const owner = publicKey?.toBase58() ?? (demo ? DEMO_ADDRESS : null);
   const key = `v1:${owner ?? "guest"}`;
   const { assets, now } = useMarket();
@@ -174,7 +157,7 @@ export function PangoProvider({ children }: { children: React.ReactNode }) {
     });
   }, [now, assets, key, loadedKey, report]);
 
-  const openPosition: PangoCtx["openPosition"] = ({ asset, side, lev, days, collateral }) => {
+  const openPaper: PaperOpen = ({ asset, side, lev, days, collateral }) => {
     const a = assets[asset];
     if (!a.ready) return "Waiting for a fresh market price";
     if (collateral < MIN_COLLATERAL) return `Minimum ${MIN_COLLATERAL} USDC`;
@@ -187,7 +170,7 @@ export function PangoProvider({ children }: { children: React.ReactNode }) {
     return pos;
   };
 
-  const closePosition: PangoCtx["closePosition"] = (id) => {
+  const closePaper = (id: string) => {
     const p = s.positions.find((x) => x.id === id);
     if (!p || Date.now() >= p.expiry || !assets[p.asset].ready) return null;
     const v = positionValue(p);
@@ -204,7 +187,7 @@ export function PangoProvider({ children }: { children: React.ReactNode }) {
     return v;
   };
 
-  const fade: PangoCtx["fade"] = (p, frac) => {
+  const fadePaper = (p: BookPosition, frac: number): Fill | string => {
     if (p.wallet === owner) return "You can't fade your own position";
     if (!(frac > 0)) return "Enter an amount";
     if (frac > 1 - p.filled + 1e-9) return "Only part of this position is left";
@@ -234,7 +217,22 @@ export function PangoProvider({ children }: { children: React.ReactNode }) {
     [assets, now],
   );
 
-  const faucet = () => setS((p) => ({ ...p, balance: p.balance + 500 }));
+  const openPosition: PangoCtx["openPosition"] = async (p) => {
+    const r = openPaper(p);
+    return typeof r === "string" ? fail(r) : ok(r);
+  };
+  const closePosition: PangoCtx["closePosition"] = async (id) => {
+    const v = closePaper(id);
+    return v === null ? fail("Can't close this position now") : ok(v);
+  };
+  const fade: PangoCtx["fade"] = async (p, frac) => {
+    const r = fadePaper(p, frac);
+    return typeof r === "string" ? fail(r) : ok(r);
+  };
+  const faucet: PangoCtx["faucet"] = async () => {
+    setS((p) => ({ ...p, balance: p.balance + 500 }));
+    return ok("Added 500 paper USDC");
+  };
 
   // Dev walkthroughs: give the demo wallet a few sample positions so the tables aren't empty.
   // Runs once per browser per SEED_VERSION (bump it to hand out a fresh set), or on any page with
@@ -263,14 +261,8 @@ export function PangoProvider({ children }: { children: React.ReactNode }) {
   }, [demo, publicKey, loadedKey, key, assets]);
 
   return (
-    <Ctx.Provider value={{ ...s, owner, demo, openPosition, closePosition, faucet, positionValue, fade, fillValue }}>
+    <PangoContext.Provider value={{ ...s, owner, demo, openPosition, closePosition, faucet, positionValue, fade, fillValue }}>
       {children}
-    </Ctx.Provider>
+    </PangoContext.Provider>
   );
-}
-
-export function usePango() {
-  const v = useContext(Ctx);
-  if (!v) throw new Error("usePango outside PangoProvider");
-  return v;
 }

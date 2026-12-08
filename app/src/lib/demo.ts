@@ -1,6 +1,6 @@
-// Dev-only demo mode for walkthroughs and screenshots. On by default under `pnpm dev` (add ?demo=0
-// to switch it off for the tab). It acts as a connected wallet so trades can be placed without
-// Phantom, keeps its own paper balance, and never reports to the shared activity log.
+// Dev-only paper mode for walkthroughs and screenshots: add ?demo=1 (and ?demo=0 to leave it).
+// It acts as a connected wallet so trades can be placed without Phantom, keeps its own paper
+// balance, and never touches the chain. Without it the app trades on devnet.
 // A real wallet always wins over it. Production builds never enable it.
 
 import { readPangoStorage } from "./storage";
@@ -13,7 +13,7 @@ export function isDemo(): boolean {
   try {
     const q = new URLSearchParams(window.location.search).get("demo");
     if (q !== null) sessionStorage.setItem("pango:demo", q === "0" ? "0" : "1");
-    return readPangoStorage(sessionStorage, "demo") !== "0";
+    return readPangoStorage(sessionStorage, "demo") === "1";
   } catch {
     return false;
   }

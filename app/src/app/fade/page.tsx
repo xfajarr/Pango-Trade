@@ -17,6 +17,8 @@ import { durLabel } from "@/lib/durations";
 import { countdown, num, pct, px, shortAddr, shortDate, signedUsd, usd, utcTime } from "@/lib/format";
 import { simBook } from "@/lib/sim";
 import type { BookPosition } from "@/lib/types";
+import { TxLink } from "@/components/TxLink";
+import { DOLLAR_LABEL } from "@/state/context";
 
 const SHARES = [0.25, 0.5, 0.75, 1];
 const TFS = [
@@ -181,35 +183,44 @@ export default function FadePage() {
     setExpanded(expanded === id ? null : id);
   };
   const [raw, setRaw] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const chain = t.chain;
+  const unit = chain ? DOLLAR_LABEL[chain.dollar] : "USDC";
+  // On-chain, price fades the way the program does: the Pyth price and the vault's volatility.
+  const spotOf = (a: Asset) => chain?.oracle[a]?.price ?? assets[a].price;
+  const volOf = (a: Asset) => chain?.vault?.vol[a] ?? assets[a].vol;
 
   useEffect(() => {
+    if (chain) return; // the chain provider reads the book itself
     let alive = true;
     const pull = () => fetch("/api/book").then((r) => r.json()).then((b: { book: BookPosition[] }) => alive && setReal(b.book)).catch(() => {});
     pull();
     const id = setInterval(pull, 10e3);
     return () => { alive = false; clearInterval(id); };
-  }, []);
+  }, [chain]);
 
   // real positions first, then paper bots; your own fills count toward what's taken
   const minute = Math.floor(now / 60e3);
   const book = useMemo(() => {
     const mine: Record<string, number> = {};
     for (const f of t.fills) mine[f.posId] = (mine[f.posId] ?? 0) + f.frac;
-    const all = [...real.filter((p) => p.wallet !== t.owner), ...simBook(now, assets, priceAt)];
+    const all = chain ? chain.book : [...real.filter((p) => p.wallet !== t.owner), ...simBook(now, assets, priceAt)];
     return all
       .filter((p) => p.expiry - now > 60e3)
       .map((p) => ({ ...p, filled: Math.min(1, p.filled + (p.sim || t.demo ? mine[p.id] ?? 0 : 0)) }))
       .sort((a, b) => a.expiry - b.expiry);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [real, t.fills, t.owner, t.demo, minute, assets.SOL.ready, assets.BTC.ready, priceAt]);
+  }, [real, chain?.book, t.fills, t.owner, t.demo, minute, assets.SOL.ready, assets.BTC.ready, priceAt]);
 
-  const terms = (p: BookPosition, frac: number) => fadeTerms(p, frac, assets[p.asset].price, assets[p.asset].vol, now);
+  const terms = (p: BookPosition, frac: number) => fadeTerms(p, frac, spotOf(p.asset), volOf(p.asset), now);
   const live = (p: BookPosition) => {
     const a = assets[p.asset];
+    const S = spotOf(p.asset);
+    const ok = S > 0 && (a.ready || !!chain?.oracle[p.asset]);
     const T = Math.max((p.expiry - now) / YEAR_MS, 0);
-    const value = a.ready ? p.q * spreadValue(p.side, a.price, p.floor, p.cap, T, a.vol) : p.collateral;
+    const value = ok ? p.q * spreadValue(p.side, S, p.floor, p.cap, T, volOf(p.asset)) : p.collateral;
     const { line } = terms(p, 1);
-    const up = a.ready ? probAbove(a.price, line, p.expiry - now, a.vol) : 0.5;
+    const up = ok ? probAbove(S, line, p.expiry - now, volOf(p.asset)) : 0.5;
     return { pnl: value - p.collateral, win: p.side === "long" ? 1 - up : up, line };
   };
 
@@ -234,14 +245,17 @@ export default function FadePage() {
   let disabled = !cur;
   if (cur && !(stake > 0)) { cta = "Enter an amount"; disabled = true; }
   else if (cur && frac > left + 1e-9) { cta = `Only ${usd(full * left)} left to take`; disabled = true; }
-  else if (cur && stake > t.balance) { cta = "Not enough USDC"; disabled = true; }
+  else if (cur && t.owner && stake > t.balance) { cta = `Not enough ${unit}`; disabled = true; }
+  if (busy === "fade") { cta = "Confirm in your wallet…"; disabled = true; }
 
-  const submit = () => {
+  const submit = async () => {
     if (!cur) return;
     if (!t.owner) { toast("Connect a wallet to fade this trade", "Your slip stays as it is."); return setVisible(true); }
-    const r = t.fade(cur, frac);
-    if (typeof r === "string") return toast(r, undefined, "down");
-    toast(`You're fading ${shortAddr(cur.wallet)}`, undefined, "acc", {
+    setBusy("fade");
+    const res = await t.fade(cur, frac).finally(() => setBusy(null));
+    if (!res.ok) return toast(res.error, undefined, "down");
+    const r = res.value;
+    toast(`You're fading ${shortAddr(cur.wallet)}`, <TxLink sig={res.sig} />, "acc", {
       label: `Fading ${shortAddr(cur.wallet)}`,
       value: usd(r.stake),
       pct: "locked",
@@ -288,7 +302,7 @@ export default function FadePage() {
           <div className="fh">
             <h2>Trades you can fade</h2>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Slide className="seg">{(["all", "SOL", "BTC"] as const).map((f) => <button key={f} aria-pressed={asset === f} onClick={() => setAsset(f)}>{f === "all" ? "All" : f}</button>)}</Slide>
+              <Slide className="seg">{(["all", "SOL", "BTC", "ETH"] as const).map((f) => <button key={f} aria-pressed={asset === f} onClick={() => setAsset(f)}>{f === "all" ? "All" : f}</button>)}</Slide>
               <Slide className="seg">{(["all", "long", "short"] as const).map((f) => <button key={f} aria-pressed={side === f} onClick={() => setSide(f)}>{f === "all" ? "Both" : f === "long" ? "Longs" : "Shorts"}</button>)}</Slide>
               <Slide className="seg view-seg" role="group" aria-label="View">
                 <button aria-pressed={view === "list"} onClick={() => pickView("list")} aria-label="List view" title="List">
@@ -448,7 +462,7 @@ export default function FadePage() {
                 <div className="field-top"><label htmlFor="fadeAmt">You lock</label><span>Balance <span className="num">{num(t.balance)}</span></span></div>
                 <div className="inp">
                   <input id="fadeAmt" inputMode="decimal" autoComplete="off" placeholder="0" value={raw} onChange={(e) => setRaw(e.target.value)} />
-                  <span className="unit">USDC</span>
+                  <span className="unit">{unit}</span>
                   <button className="max" onClick={() => setRaw(String(Math.floor(maxStake * 100) / 100))} disabled={!(maxStake > 0)}>Max</button>
                 </div>
                 <div className="quick">
@@ -487,6 +501,7 @@ export default function FadePage() {
                   <th className="r">Value now</th>
                   <th className="r">PnL</th>
                   <th className="r">Settles in</th>
+                  {chain && <th className="r" aria-label="Actions" />}
                 </tr>
               </thead>
               <tbody>
@@ -506,7 +521,23 @@ export default function FadePage() {
                       <td className="r num">{usd(f.stake)}</td>
                       <td className="r num">{usd(v)}</td>
                       <td className={`r num ${v - f.stake >= 0 ? "up" : "down"}`}>{signedUsd(v - f.stake)}</td>
-                      <td className="r num">{countdown(f.expiry - now)}</td>
+                      <td className="r num">{f.claimable ? "Settled" : now >= f.expiry ? "Settling…" : countdown(f.expiry - now)}</td>
+                      {chain && (
+                        <td className="r">
+                          <button
+                            className="btn"
+                            disabled={!f.claimable || busy !== null}
+                            title={f.claimable ? "Pays your share now. The keeper also claims automatically." : "Claimable once the position settles"}
+                            onClick={async () => {
+                              setBusy(f.id);
+                              const r = await chain.claim(f.id).finally(() => setBusy(null));
+                              toast(r.ok ? `Claimed ${usd(r.value)}` : r.error, r.ok ? <TxLink sig={r.sig} /> : undefined, r.ok ? "up" : "down");
+                            }}
+                          >
+                            {busy === f.id ? "Confirm…" : "Claim"}
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

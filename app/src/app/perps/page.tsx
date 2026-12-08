@@ -18,6 +18,8 @@ import { num, pct, px, signedUsd, usd, utcTime } from "@/lib/format";
 import { MARKET_SOURCE_LABELS } from "@/lib/marketPrices";
 import { Slide } from "@/components/Slide";
 import { Skel } from "@/components/Skel";
+import { TxLink } from "@/components/TxLink";
+import { DOLLAR_LABEL } from "@/state/context";
 
 const TFS = [
   { g: 60, label: "1m" },
@@ -38,7 +40,9 @@ function settleAt(now: number, days: number) {
 
 export default function PerpsPage() {
   const { assets, quotes, now, coin } = useMarket();
-  const { balance, positions, openPosition, owner } = usePango();
+  const { balance, positions, openPosition, owner, chain, faucet } = usePango();
+  const unit = chain ? DOLLAR_LABEL[chain.dollar] : "USDC";
+  const [busy, setBusy] = useState(false);
   const { setVisible } = useWalletModal();
   const toast = useToast();
 
@@ -70,10 +74,16 @@ export default function PerpsPage() {
   const m = assets[asset];
   const quoteSource = quotes[asset]?.source;
   const c = coin(asset);
-  const q = quote(side, m.price || 1, lev, days, collateral, m.vol);
+  // On-chain the Pyth account and the vault's volatility price the trade; the display feed only fills gaps.
+  const oracle = chain?.oracle[asset];
+  const oracleAge = oracle ? Math.max(0, Math.round(now / 1000 - oracle.publishTime)) : Infinity;
+  const ready = chain ? oracleAge <= 55 : m.ready;
+  const S = chain && oracle && ready ? oracle.price : m.price;
+  const vol = chain?.vault ? chain.vault.vol[asset] : m.vol;
+  const q = quote(side, S || 1, lev, days, collateral, vol);
   const liq = perpLiq(side, q.S, lev);
   const ch = c ? c.change24h : m.open24 ? m.price / m.open24 - 1 : 0;
-  const show = m.ready && collateral > 0;
+  const show = ready && collateral > 0;
 
   const levels = useMemo<ChartLevel[]>(
     () => (show ? [
@@ -88,22 +98,37 @@ export default function PerpsPage() {
 
   let cta = `${side === "long" ? "Long" : "Short"} ${asset} ${lev}x with ${usd(collateral, 0)}`;
   let disabled = false;
-  if (!m.ready) { cta = m.price ? "Market price delayed…" : "Waiting for market price…"; disabled = true; }
+  const v = chain?.vault;
+  if (chain && !chain.vaultLoaded) { cta = "Loading the vault…"; disabled = true; }
+  else if (chain && !v) { cta = `The ${unit} vault isn't open yet`; disabled = true; }
+  else if (v?.paused) { cta = "New positions are paused"; disabled = true; }
+  else if (v && !v.volFresh) { cta = "Pricing paused · volatility update due"; disabled = true; }
+  else if (!ready) { cta = chain ? "Waiting for the oracle price…" : m.price ? "Market price delayed…" : "Waiting for market price…"; disabled = true; }
   else if (!(collateral > 0)) { cta = "Enter an amount"; disabled = true; }
-  else if (collateral < MIN_COLLATERAL) { cta = `Minimum ${MIN_COLLATERAL} USDC`; disabled = true; }
-  else if (collateral > balance) { cta = "Not enough USDC"; disabled = true; }
+  else if (collateral < MIN_COLLATERAL) { cta = `Minimum ${MIN_COLLATERAL} ${unit}`; disabled = true; }
+  else if (chain && collateral > 1000) { cta = `Maximum 1,000 ${unit} per trade`; disabled = true; }
+  else if (owner && collateral > balance) { cta = `Not enough ${unit}`; disabled = true; }
+  else if (v && q.maxPayout > v.room[side]) { cta = "Vault is full for this side · try less"; disabled = true; }
+  if (busy) { cta = "Confirm in your wallet…"; disabled = true; }
 
-  const submit = () => {
+  const submit = async () => {
     if (!owner) { toast("Connect a wallet to open this position", "Your settings stay as they are. Click again once connected."); return setVisible(true); }
-    const r = openPosition({ asset, side, lev, days, collateral });
-    if (typeof r === "string") return toast(r, undefined, "down");
-    toast(`Opened ${side === "long" ? "Long" : "Short"} ${asset} ${lev}x`, undefined, "up", {
+    setBusy(true);
+    const r = await openPosition({ asset, side, lev, days, collateral }).finally(() => setBusy(false));
+    if (!r.ok) return toast(r.error, undefined, "down");
+    const p = r.value;
+    toast(`Opened ${side === "long" ? "Long" : "Short"} ${asset} ${lev}x`, <TxLink sig={r.sig} />, "up", {
       label: "Position opened",
-      value: usd(r.collateral),
-      pct: `max loss · ${durLabel(r.days)}`,
-      left: `${asset} ${side === "long" ? "Long" : "Short"} ${lev}x · floor ${px(asset, r.floor)}`,
-      right: `Settles ${utcTime(r.expiry)}`,
+      value: usd(p.collateral),
+      pct: `max loss · ${durLabel(p.days)}`,
+      left: `${asset} ${side === "long" ? "Long" : "Short"} ${lev}x · worth $0 ${side === "long" ? "below" : "above"} ${px(asset, p.floor)}`,
+      right: `Settles ${utcTime(p.expiry)}`,
     });
+  };
+  const getFunds = async () => {
+    if (!owner) return setVisible(true);
+    const r = await faucet();
+    toast(r.ok ? r.value : r.error, r.ok ? <TxLink sig={r.sig} /> : undefined, r.ok ? "up" : "down");
   };
 
   return (
@@ -120,7 +145,11 @@ export default function PerpsPage() {
                 <div className="stat hide-s"><span>24h low</span><span>{c ? px(asset, c.low24h) : <Skel />}</span></div>
                 <div className="stat hide-s"><span>24h vol</span><span>{c ? compact(c.volume24h) : <Skel />}</span></div>
                 <div className="stat hide-s"><span title="Realized volatility, 7 days">Vol 7d</span><span>{(m.vol * 100).toFixed(0)}%</span></div>
-                <div className="stat hide-s"><span>Paper price feed</span><span>{m.ready && quoteSource ? MARKET_SOURCE_LABELS[quoteSource] : m.price > 0 ? "Delayed" : "Connecting"}</span></div>
+                {chain ? (
+                  <div className="stat hide-s"><span title="The price the program uses: Pyth, verified on-chain">Pyth oracle</span><span>{oracle ? (ready ? `${oracleAge}s old` : "Stale") : "Connecting"}</span></div>
+                ) : (
+                  <div className="stat hide-s"><span>Paper price feed</span><span>{m.ready && quoteSource ? MARKET_SOURCE_LABELS[quoteSource] : m.price > 0 ? "Delayed" : "Connecting"}</span></div>
+                )}
               </div>
               <Slide className="seg">
                 {TFS.map((t) => (
@@ -153,8 +182,18 @@ export default function PerpsPage() {
 
         <aside className="frame order" aria-label="Open position">
           <DotGlow origin={[1, 0]} reach={0.55} strength={0.6} glow={false} />
-          <div className="fh"><h2>Open position</h2><span className="chip acc">No liquidation</span></div>
+          <div className="fh"><h2>Open position</h2><span className="chip acc" title="Nothing closes your trade before expiry, but the stake can still go to 0">No liquidation · stake can go to 0</span></div>
           <div className="form">
+            {chain && (
+              <div className="field">
+                <div className="field-top"><span>Pay with</span><span>Devnet dollars</span></div>
+                <Slide className="seg">
+                  {(["pangoUsd", "circleUsdc"] as const).map((d) => (
+                    <button key={d} aria-pressed={chain.dollar === d} onClick={() => chain.setDollar(d)}>{DOLLAR_LABEL[d]}</button>
+                  ))}
+                </Slide>
+              </div>
+            )}
             <Slide className="side">
               <button className="l" aria-pressed={side === "long"} onClick={() => setSide("long")}><ArrowIcon dir="up" />Long</button>
               <button className="s" aria-pressed={side === "short"} onClick={() => setSide("short")}><ArrowIcon dir="down" />Short</button>
@@ -162,10 +201,15 @@ export default function PerpsPage() {
 
             <div className="field">
               <div className="field-top"><label htmlFor="collateral">You pay (max loss)</label><span>Balance <span className="num">{num(balance)}</span></span></div>
-              <div className="inp"><input id="collateral" inputMode="decimal" autoComplete="off" placeholder="0" value={raw} onChange={(e) => setRaw(e.target.value)} /><span className="unit">USDC</span><button className="max" onClick={() => setRaw(String(maxAmt))} disabled={!(balance > 0)}>Max</button></div>
+              <div className="inp"><input id="collateral" inputMode="decimal" autoComplete="off" placeholder="0" value={raw} onChange={(e) => setRaw(e.target.value)} /><span className="unit">{unit}</span><button className="max" onClick={() => setRaw(String(maxAmt))} disabled={!(balance > 0)}>Max</button></div>
               <div className="quick">
                 {QUICK.map((v) => <button key={v} aria-pressed={collateral === v} onClick={() => setRaw(String(v))}>{v}</button>)}
               </div>
+              {chain && (
+                <button className="details-toggle" onClick={getFunds}>
+                  {chain.dollar === "pangoUsd" ? "Get 1,000 pangoUSD + devnet SOL" : "Get devnet USDC from Circle ↗"}
+                </button>
+              )}
             </div>
 
             <div className="field">
@@ -183,10 +227,10 @@ export default function PerpsPage() {
             </div>
 
             <div className="summary">
-              <div><span>Max loss</span><b className="num">{usd(Math.max(collateral, 0))}</b></div>
-              <div><span>Max profit</span><b className="num up">{signedUsd(show ? q.maxProfit : 0)}</b></div>
-              <div><span>Floor at expiry</span><b className="num">{m.ready ? px(asset, q.floor) : <Skel />}</b></div>
-              <div><span>Cap</span><b className="num">{m.ready ? px(asset, q.cap) : <Skel />}</b></div>
+              <div><span>Max loss (100% of stake)</span><b className="num down">{signedUsd(-Math.max(collateral, 0))}</b></div>
+              <div><span>Max profit (capped)</span><b className="num up">{signedUsd(show ? q.maxProfit : 0)}</b></div>
+              <div><span>Profit if {asset} {side === "long" ? "above" : "below"} at expiry</span><b className="num">{ready ? px(asset, q.breakeven) : <Skel />}</b></div>
+              <div><span>Worth $0 if {side === "long" ? "below" : "above"}</span><b className="num">{ready ? px(asset, q.floor) : <Skel />}</b></div>
             </div>
 
             <button className="cta" onClick={submit} disabled={disabled}>{cta}</button>
@@ -220,15 +264,16 @@ export default function PerpsPage() {
                       <div><span>Breakeven at expiry</span><span>{m.ready ? px(asset, q.breakeven) : <Skel />}</span></div>
                       <div><span>Fee ({(OPEN_FEE * 100).toFixed(1)}%)</span><span>{usd(q.fee)}</span></div>
                       <div><span>Vault locks for this trade</span><span>{usd(show ? q.maxPayout - collateral : 0)}</span></div>
-                      <div><span>Pricing vol (7d realized +{Math.round((volMarkup(days) - 1) * 100)}%)</span><span>{(m.vol * volMarkup(days) * 100).toFixed(0)}%</span></div>
+                      {v && <div><span>Vault can still take ({side})</span><span>{usd(v.room[side])} max payout</span></div>}
+                      <div><span>Pricing vol ({chain ? "vault" : "7d realized"} +{Math.round((volMarkup(days) - 1) * 100)}%)</span><span>{(vol * volMarkup(days) * 100).toFixed(0)}%</span></div>
                     </div>
                     <div className="note">
                       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 2.5 3.8v3.9c0 3.2 2.3 6 5.5 6.8 3.2-.8 5.5-3.6 5.5-6.8V3.8L8 1.5Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /><path d="m5.6 8 1.7 1.7 3.2-3.4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                      <span>Price can wick through your floor and the position stays open. Only the oracle price at expiry counts.</span>
+                      <span>Price can wick through your floor and the position stays open. Only the oracle price at expiry counts, and below the floor at expiry the stake is worth $0.</span>
                     </div>
                   </div>
                   <div className="dlg-foot">
-                    <button className="cta" onClick={() => { setDetails(false); submit(); }} disabled={disabled}>{cta}</button>
+                    <button className="cta" onClick={() => { setDetails(false); void submit(); }} disabled={disabled}>{cta}</button>
                   </div>
                 </div>
               </div>,

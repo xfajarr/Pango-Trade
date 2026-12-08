@@ -4,13 +4,15 @@ import { useEffect, useState } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { PublicKey, type Connection } from "@solana/web3.js";
 
-const DEVNET_USDC_MINT = new PublicKey("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+import { MINTS } from "@pango/sdk";
+
+const DEVNET_USDC_MINT = MINTS.circleUsdc;
 
 export type WalletAmount = { value: bigint } | { error: true };
-type Amounts = Partial<Record<"SOL" | "USDC", WalletAmount>>;
+type Amounts = Partial<Record<"SOL" | "USDC" | "pangoUSD", WalletAmount>>;
 
-export async function readUsdc(connection: Connection, owner: PublicKey): Promise<bigint> {
-  const { value } = await connection.getParsedTokenAccountsByOwner(owner, { mint: DEVNET_USDC_MINT }, "confirmed");
+export async function readUsdc(connection: Connection, owner: PublicKey, mint = DEVNET_USDC_MINT): Promise<bigint> {
+  const { value } = await connection.getParsedTokenAccountsByOwner(owner, { mint }, "confirmed");
   return value.reduce((total, account) => {
     const amount: unknown = account.account.data.parsed.info.tokenAmount.amount;
     if (typeof amount !== "string" || !/^\d+$/.test(amount)) throw new Error("Invalid token balance");
@@ -41,6 +43,7 @@ export function useWalletBalances() {
     }
     read("SOL", connection.getBalance(address, "confirmed").then(BigInt));
     read("USDC", readUsdc(connection, address));
+    read("pangoUSD", readUsdc(connection, address, MINTS.pangoUsd));
     return () => {
       active = false;
     };

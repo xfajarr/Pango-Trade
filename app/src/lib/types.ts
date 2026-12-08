@@ -98,6 +98,7 @@ export interface Fill {
   q: number;
   opened: number;
   expiry: number;
+  claimable?: boolean; // on-chain: position settled, fade not yet paid
 }
 
 export interface LeaderRow {
@@ -119,7 +120,7 @@ export interface Activity {
 }
 
 export interface Position {
-  id: string;
+  id: string; // on-chain: the position account address
   asset: Asset;
   side: Side;
   lev: number;
@@ -131,6 +132,7 @@ export interface Position {
   q: number;
   opened: number;
   expiry: number;
+  settled?: boolean; // on-chain: waiting for the keeper once expired and false
 }
 
 export interface HistoryItem {

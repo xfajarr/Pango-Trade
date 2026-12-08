@@ -9,7 +9,10 @@ const nextConfig: NextConfig = {
     if (!["http:", "https:"].includes(upstream.protocol) || upstream.origin !== authApiOrigin) {
       throw new Error("PANGO_API_ORIGIN must be an HTTP(S) origin without a trailing slash");
     }
-    return [{ source: "/api/auth/:path*", destination: `${upstream.origin}/api/auth/:path*` }];
+    return [
+      { source: "/api/auth/:path*", destination: `${upstream.origin}/api/auth/:path*` },
+      { source: "/api/faucet", destination: `${upstream.origin}/api/faucet` },
+    ];
   },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "coin-images.coingecko.com" }],

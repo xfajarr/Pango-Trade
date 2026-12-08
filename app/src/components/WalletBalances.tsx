@@ -6,6 +6,7 @@ import { HeaderDisclosure } from "./HeaderDisclosure";
 
 const TOKENS = [
   { symbol: "SOL", name: "Solana", icon: "/solana.svg", decimals: 9 },
+  { symbol: "pangoUSD", name: "Pango devnet dollar", icon: "/usdc.svg", decimals: 6 },
   { symbol: "USDC", name: "USD Coin", icon: "/usdc.svg", decimals: 6 },
 ] as const;
 
@@ -61,7 +62,7 @@ export function WalletBalances() {
               <span className="header-option-amount num"><Amount token={token} amount={amounts?.[token.symbol] ?? null} /></span>
             </div>
           ))}
-          <button className="header-option-refresh" onClick={refresh} disabled={!amounts?.SOL || !amounts?.USDC}>Refresh</button>
+          <button className="header-option-refresh" onClick={refresh} disabled={!amounts?.SOL || !amounts?.USDC || !amounts?.pangoUSD}>Refresh</button>
         </>
       )}
     </HeaderDisclosure>
