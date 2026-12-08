@@ -114,10 +114,11 @@ export function Landing() {
         <div className="lp-beam" aria-hidden="true" />
         <div className="lp-hero-dots" aria-hidden="true"><DotGlow origin={[0.5, 0.05]} reach={0.42} strength={0.75} /></div>
         <div className="lp-wrap lp-hero-in">
-          <span className="lp-eyebrow lp-rise" style={{ animationDelay: "0.05s" }}><i />Perps on Solana · devnet beta</span>
+          <span className="lp-eyebrow lp-rise" style={{ animationDelay: "0.05s" }}><i />Perps that settle like predictions · Solana devnet</span>
           <Rise as="h1" className="lp-h1" delay={150} step={90} lines={["Wicks can't easily", { t: "liquidate you.", c: "accent" }]} />
           <p className="lp-sub lp-rise" style={{ animationDelay: "0.55s" }}>
-            Long or short SOL and BTC with up to 50x. Your floor is only checked at expiry, so a wick can&apos;t take you out.
+            Long or short SOL, BTC and ETH with up to 50x. Your floor is only checked at expiry, so a wick can&apos;t take you out.
+            Profit is capped at ~3x your stake, and the stake can still go to $0.
           </p>
           <div className="lp-ctas lp-rise" style={{ animationDelay: "0.68s" }}>
             <Link href="/perps" className="lp-btn primary">Start trading</Link>
@@ -200,7 +201,7 @@ export function Landing() {
             <div className="lp-foot-lead">
               <Link href="/" className="lp-brand">pango</Link>
               <h2>Trade the move, not the wick.</h2>
-              <p>Leverage on SOL and BTC that can&apos;t be liquidated. Your floor is only checked at expiry, and the most you can lose is what you put in.</p>
+              <p>Leverage on SOL, BTC and ETH that can&apos;t be liquidated before expiry. Your floor is only checked at expiry: end below it and the stake is worth $0. Profit is capped at ~3x.</p>
               <div className="lp-foot-cta">
                 <Link href="/perps" className="lp-btn primary">Start trading</Link>
                 <Link href="/demo" className="lp-btn ghost">See the demo</Link>

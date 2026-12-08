@@ -9,7 +9,7 @@ interface Stat {
 
 const STATS: Stat[] = [
   { node: <CountUp from={2} to={50} suffix={<em>x</em>} />, label: "Max leverage, on 15m rounds" },
-  { node: <CountUp from={9} to={0} ms={1100} />, label: "Liquidations. Wicks don't count" },
+  { node: <CountUp from={9} to={0} ms={1100} />, label: "Wick closeouts. The stake can still go to $0" },
   { node: <CountUp to={100} suffix={<em>%</em>} />, label: "Collateralized. No margin calls" },
   { node: <CountUp to={3} prefix="~" suffix={<em>x</em>} />, label: "Max profit on your collateral" },
   { node: <CountUp from={5} to={1} ms={1000} />, label: "Price check per trade, at expiry" },
