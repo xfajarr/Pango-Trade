@@ -3,6 +3,7 @@ use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
 mod market;
 mod oracle;
+pub mod spread;
 
 pub use market::OracleMarket;
 
