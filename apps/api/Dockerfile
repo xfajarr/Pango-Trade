@@ -7,10 +7,15 @@ COPY --chown=node:node package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY --chown=node:node app/package.json app/package.json
 COPY --chown=node:node apps/api/package.json apps/api/package.json
 COPY --chown=node:node packages/sdk/package.json packages/sdk/package.json
+COPY --chown=node:node apps/worker/package.json apps/worker/package.json
 
 RUN chown node:node /app
 USER node
 RUN pnpm --filter @pango/api... install --frozen-lockfile
+
+COPY --chown=node:node packages/sdk/tsconfig.json packages/sdk/tsconfig.json
+COPY --chown=node:node packages/sdk/src packages/sdk/src
+RUN pnpm --filter @pango/sdk build
 
 COPY --chown=node:node apps/api/tsconfig.json apps/api/tsconfig.json
 COPY --chown=node:node apps/api/drizzle.config.ts apps/api/drizzle.config.ts
