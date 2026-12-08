@@ -22,14 +22,14 @@ function localAllow(key: string, perMinute: number) {
   return ++hit.count <= perMinute;
 }
 
-async function allow(key: string, binding: string, perMinute: number) {
+async function allow(key: string, binding: string, perMinute: number): Promise<[boolean, string]> {
   try {
     const { env } = await getCloudflareContext({ async: true });
     const limiter = (env as unknown as Record<string, Limiter | undefined>)[binding];
-    if (limiter) return (await limiter.limit({ key })).success;
+    if (limiter) return [(await limiter.limit({ key })).success, "binding"];
   } catch {
   }
-  return localAllow(key, perMinute);
+  return [localAllow(key, perMinute), "memory"];
 }
 
 export async function middleware(req: NextRequest) {
@@ -37,8 +37,13 @@ export async function middleware(req: NextRequest) {
   const rule = RULES.find((r) => path.startsWith(r.prefix));
   if (!rule) return NextResponse.next();
   const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  if (await allow(`${rule.prefix}:${ip}`, rule.binding, rule.perMinute)) return NextResponse.next();
-  return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "retry-after": "60" } });
+  const [ok, source] = await allow(`${rule.prefix}:${ip}`, rule.binding, rule.perMinute);
+  if (ok) {
+    const res = NextResponse.next();
+    res.headers.set("x-ratelimit-source", source);
+    return res;
+  }
+  return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "retry-after": "60", "x-ratelimit-source": source } });
 }
 
 export const config = { matcher: "/api/:path*" };
