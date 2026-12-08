@@ -1,5 +1,5 @@
-use super::{duration_seconds, entry_quote};
-use crate::spread::{SpreadError, SpreadSide};
+use super::{buyback_value, duration_seconds, entry_quote, mark_value};
+use crate::spread::{Spread, SpreadError, SpreadSide};
 
 // Reference vectors from app/src/lib/pricing.ts with protocol integer floor/cap and ceiling fee.
 #[test]
@@ -151,4 +151,29 @@ fn rejects_out_of_range_inputs() {
         SpreadError::InvalidTerms
     );
     assert_eq!(duration_seconds(0).unwrap(), 900);
+}
+
+#[test]
+fn mark_and_buyback_match_reference() {
+    let spread = Spread::new(SpreadSide::Long, 47_405_311, 94_810_622, 840_412_146).unwrap();
+    let mark = mark_value(&spread, 65_000_000, 0, 899, 1_000).unwrap();
+    assert_eq!(mark, 14_786_790);
+    assert_eq!(buyback_value(mark), 14_638_922);
+    // Tail strikes saturate instead of overflowing.
+    assert_eq!(mark_value(&spread, 1, 0, 899, 1_000).unwrap(), 0);
+    let deep = mark_value(&spread, u64::MAX, 0, 899, 1_000).unwrap();
+    assert!(deep <= spread.reserve_micro_usdc());
+}
+
+#[test]
+fn short_mark_mirrors_across_spot_extremes() {
+    let spread = Spread::new(SpreadSide::Short, 120_000_000, 40_000_000, 1_250_000_000).unwrap();
+    assert_eq!(mark_value(&spread, 1, 0, 899, 1_000).unwrap(), 100_000_000);
+    assert_eq!(mark_value(&spread, u64::MAX, 0, 899, 1_000).unwrap(), 0);
+    for left in [0, 901] {
+        assert_eq!(
+            mark_value(&spread, 65_000_000, 0, left, 1_000).unwrap_err(),
+            SpreadError::InvalidDuration
+        );
+    }
 }

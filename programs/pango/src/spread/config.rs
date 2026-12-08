@@ -3,6 +3,7 @@ pub(super) const WAD: i128 = 1_000_000_000_000_000_000;
 pub(super) const YEAR_SECONDS: i128 = 31_536_000;
 pub(super) const BPS: u128 = 10_000;
 pub(super) const OPEN_FEE_BPS: u128 = 40;
+pub(super) const CLOSE_SPREAD_BPS: u128 = 100;
 pub(super) const MIN_COLLATERAL: u64 = 10_000_000;
 pub(super) const MAX_COLLATERAL: u64 = 1_000_000_000;
 pub(super) const MIN_VOL_BPS: u32 = 1_000;

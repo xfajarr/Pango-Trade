@@ -78,6 +78,12 @@ fn ncdf(x: i128) -> i128 {
 }
 
 pub(super) fn call(k: i128, vol_root_t: i128) -> i128 {
+    if k <= WAD / 16 {
+        return WAD - k;
+    }
+    if k >= 16 * WAD {
+        return 0;
+    }
     let d1 = div(-ln(k) + mul(vol_root_t, vol_root_t) / 2, vol_root_t);
     let d2 = d1 - vol_root_t;
     ncdf(d1) - mul(k, ncdf(d2))

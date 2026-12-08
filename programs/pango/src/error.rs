@@ -50,4 +50,8 @@ pub enum PangoError {
     AlreadySettled,
     #[msg("Position accounting overflow or reserve mismatch")]
     PositionAccounting,
+    #[msg("Only the position owner can close early")]
+    NotPositionOwner,
+    #[msg("Position is within the early-close cutoff or has expired")]
+    CloseCutoff,
 }

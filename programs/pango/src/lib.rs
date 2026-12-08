@@ -54,6 +54,10 @@ pub mod pango {
         position::settle(ctx)
     }
 
+    pub fn close_position(ctx: Context<ClosePosition>, min_payout: u64) -> Result<()> {
+        position::close(ctx, min_payout)
+    }
+
     pub fn read_expiry_price(
         ctx: Context<ReadPrice>,
         market: OracleMarket,

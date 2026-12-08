@@ -115,3 +115,50 @@ fn unit_normalized(
         SpreadSide::Short => (floor_call - cap_call) + (floor_k - cap_k),
     })
 }
+
+pub(crate) fn mark_value(
+    spread: &Spread,
+    spot: u64,
+    duration_index: u8,
+    seconds_left: i64,
+    vol_bps: u32,
+) -> Result<u64, SpreadError> {
+    let (duration_secs, _, markup) = duration(duration_index)?;
+    if !valid_volatility(vol_bps) {
+        return Err(SpreadError::InvalidVolatility);
+    }
+    if !(1..=duration_secs).contains(&seconds_left) {
+        return Err(SpreadError::InvalidDuration);
+    }
+    if spot == 0 {
+        return Err(SpreadError::InvalidSettlementPrice);
+    }
+    let unit_n = unit_normalized(
+        spread.side,
+        spot,
+        spread.floor,
+        spread.cap,
+        seconds_left,
+        vol_bps,
+        markup,
+    )?
+    .max(0) as u128;
+    // Split the normalized amount into whole and fractional price units before applying quantity.
+    let wad = WAD as u128;
+    let width = spread.floor.abs_diff(spread.cap);
+    let scaled = u128::from(spot)
+        .checked_mul(unit_n)
+        .ok_or(SpreadError::Overflow)?
+        .min(u128::from(width) * wad);
+    let qty = u128::from(spread.quantity_nanos);
+    let whole = (scaled / wad)
+        .checked_mul(qty)
+        .ok_or(SpreadError::Overflow)?;
+    let fraction = ((scaled % wad) * qty) / wad;
+    let value = whole.checked_add(fraction).ok_or(SpreadError::Overflow)? / QUANTITY_SCALE;
+    u64::try_from(value).map_err(|_| SpreadError::Overflow)
+}
+
+pub(crate) fn buyback_value(mark: u64) -> u64 {
+    (u128::from(mark) * (BPS - CLOSE_SPREAD_BPS) / BPS) as u64
+}

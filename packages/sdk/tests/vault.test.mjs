@@ -114,6 +114,11 @@ function setup(mint = usdc) {
       meta(owner), meta(mint), meta(vault, false, true), meta(vaultToken, false, true),
       meta(destination, false, true), meta(position, false, true), meta(solUpdate), meta(tokenProgram),
     ], signer),
+    close: (minPayout, signer = other, destination = otherToken, owner = other.publicKey) => send('close_position', [
+      meta(signer.publicKey, true), meta(owner), meta(mint), meta(vault, false, true),
+      meta(vaultToken, false, true), meta(destination, false, true), meta(position, false, true),
+      meta(solUpdate), meta(tokenProgram),
+    ], signer, { min_payout: new anchor.BN(minPayout) }),
     balance: (address) => Buffer.from(svm.getAccount(address).data).readBigUInt64LE(64),
     vaultState: () => coder.accounts.decode('Vault', Buffer.from(svm.getAccount(vault).data)),
     positionState: () => coder.accounts.decode('Position', Buffer.from(svm.getAccount(position).data)),
@@ -283,4 +288,54 @@ test('open_position requires unpaused fresh volatility', () => {
   env.svm.expireBlockhash();
   env.setNow(sol.publishTime + 1_801);
   assertRejected(env.open(args), 6201);
+});
+
+test('close_position pays the on-chain mark minus fee to the owner only', () => {
+  const env = setup();
+  assertSuccess(env.init());
+  assertSuccess(env.manage('fund_vault', 100_000_000));
+  assertSuccess(env.configure(false, 1_000));
+  assertSuccess(env.open({
+    side: { Long: {} }, leverage: 5, durationIndex: 0, collateral: 10_000_000,
+    limitPrice: 60_000_000, minQuantityNanos: 800_000_000,
+  }));
+  const p = env.positionState();
+  env.setNow(sol.publishTime + 1);
+  const data = Buffer.from(sol.data, 'base64');
+  data.writeBigInt64LE(6_500_000_000n, 73);
+  data.writeBigInt64LE(BigInt(sol.publishTime + 1), 93);
+  data.writeBigInt64LE(BigInt(sol.publishTime), 101);
+  env.updateSolBytes(data);
+  // Keeper cannot impersonate the owner.
+  assertRejected(env.close(0, env.keeper), 6208);
+  assertRejected(env.close(14_638_923), 6204);
+  assert.equal(env.balance(env.vaultToken), 110_000_000n);
+  assert.equal(env.vaultState().total_locked.toNumber(), 39_840_000);
+  const closeResult = env.close(14_638_922);
+  assertSuccess(closeResult);
+  assert.equal(env.balance(env.vaultToken), 95_361_078n);
+  assert.equal(env.balance(env.otherToken), 24_638_922n);
+  const after = env.vaultState();
+  assert.equal(after.total_locked.toNumber(), 0);
+  assert.equal(after.side_locked[0].toNumber(), 0);
+  const done = env.positionState();
+  assert.equal(done.settled, true);
+  assert.equal(done.closed_early, true);
+  assert.equal(done.payout.toNumber(), 14_638_922);
+  env.svm.expireBlockhash();
+  assertRejected(env.settle(), 6206);
+});
+
+test('close_position rejects the last-minute cutoff', () => {
+  const env = setup();
+  assertSuccess(env.init());
+  assertSuccess(env.manage('fund_vault', 100_000_000));
+  assertSuccess(env.configure(false, 1_000));
+  assertSuccess(env.open({
+    side: { Long: {} }, leverage: 5, durationIndex: 0, collateral: 10_000_000,
+    limitPrice: 60_000_000, minQuantityNanos: 800_000_000,
+  }));
+  const p = env.positionState();
+  env.setNow(p.expiry.toNumber() - 60);
+  assertRejected(env.close(0), 6209);
 });
