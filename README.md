@@ -92,7 +92,7 @@ For local deployment from a fresh checkout, run `pnpm build:program` once to gen
 
 When the frontend or worker is ready to consume the SDK, add `"@pango/sdk": "workspace:*"` to that package's dependencies.
 
-The read-only `read_price(market)` instruction reads fully verified Pyth Core SOL/USD and BTC/USD prices and returns a `u64` in 6-decimal USD units, rounded down. The program picks the expected feed, not the caller. Both markets enforce a 15-second age limit, 2-second future skew, and a 1% confidence limit. To add a market, append an `OracleMarket` variant and its official feed ID in `programs/pango/src/market.rs`; add an independent feed fixture and verify it rejects mismatched price accounts.
+The read-only `read_price(market)` instruction reads fully verified Pyth Core SOL/USD and BTC/USD prices and returns a `u64` in 6-decimal USD units, rounded down. The program picks the expected feed, not the caller. Both markets enforce a 15-second age limit, 2-second future skew, and a 1% confidence limit. To add a market, append an `OracleMarket` variant in `programs/pango/src/market.rs`, map it to its official feed ID in `programs/pango/src/oracle/config.rs`, and test that mismatched price accounts are rejected.
 
 On devnet, the shard-0 price-update accounts (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` for SOL/USD, `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo` for BTC/USD) are readable through the public RPC with no Hermes key — and are intentionally rejected while stale. Hermes access for historical or push data needs its own credential, but nothing paid is required for this stage. This is not settlement logic and the program is not deployed.
 
