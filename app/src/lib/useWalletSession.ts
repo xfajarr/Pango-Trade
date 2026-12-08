@@ -44,6 +44,7 @@ export function useWalletSession() {
   const [action, setAction] = useState<WalletAction | null>(null);
   const pending = action !== null;
   const [restoreError, setRestoreError] = useState(false);
+  const [authOff, setAuthOff] = useState(false);
   const signedIn = sessionUser !== null && sessionUser.walletAddress === address;
   useLayoutEffect(() => { currentAddress.current = address; }, [address]);
   useEffect(() => {
@@ -52,6 +53,10 @@ export function useWalletSession() {
       try {
         const res = await authRequest("me", { signal: controller.signal });
         if (res.status === 401) return;
+        if (res.status === 503) {
+          if (!controller.signal.aborted) setAuthOff(true);
+          return;
+        }
         const { user } = await readJson<{ user: User }>(res, "Could not restore your session.");
         if (!controller.signal.aborted) setSessionUser(user);
       } catch {
@@ -64,7 +69,7 @@ export function useWalletSession() {
   }, []);
 
   const signIn = useCallback(async () => {
-    if (!address || checking || pending || signedIn) return;
+    if (!address || checking || pending || signedIn || authOff) return;
     const sign = walletSignIn
       ? async (input: Challenge["input"]) => {
           const proof = await walletSignIn(input);
@@ -93,22 +98,26 @@ export function useWalletSession() {
     } finally {
       setAction(null);
     }
-  }, [address, checking, pending, signedIn, walletSignIn, signMessage]);
+  }, [address, checking, pending, signedIn, authOff, walletSignIn, signMessage]);
 
   useEffect(() => {
     if (!consumeSelection || !connected || !publicKey || !wallet || checking || pending) return;
     if (selectedWallet !== wallet.adapter.name || !wallet.adapter.publicKey?.equals(publicKey)) return;
     // Consume the deliberate picker selection before the async prompt so a re-render can't repeat it.
-    if (!consumeSelection(wallet.adapter.name) || signedIn || restoreError) return;
+    if (!consumeSelection(wallet.adapter.name) || signedIn || restoreError || authOff) return;
     void signIn().catch((error: unknown) => toast(
       "Could not sign in",
       error instanceof Error ? error.message : "Open the wallet menu to try again.",
       "down",
     ));
-  }, [checking, connected, consumeSelection, pending, publicKey, restoreError, selectedWallet, signIn, signedIn, toast, wallet]);
+  }, [authOff, checking, connected, consumeSelection, pending, publicKey, restoreError, selectedWallet, signIn, signedIn, toast, wallet]);
 
   async function endSession(disconnectWallet: boolean) {
     if (checking || pending) return;
+    if (authOff) {
+      if (disconnectWallet) await walletDisconnect();
+      return;
+    }
     setAction("signOut");
     try {
       const res = await authRequest("logout", { method: "POST" });
@@ -128,7 +137,7 @@ export function useWalletSession() {
   return {
     signedIn,
     hasSession: !!sessionUser,
-    checking, pending, action, restoreError, signIn,
+    checking, pending, action, restoreError, authOff, signIn,
     signOut: () => endSession(false),
     disconnect: () => endSession(true),
   };

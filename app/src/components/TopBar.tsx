@@ -130,7 +130,7 @@ function WalletButton() {
             <>
               {auth.signedIn && <p role="status">Signed in to Pango</p>}
               {auth.restoreError && <p role="status">Could not restore your session.</p>}
-              {!auth.signedIn && !auth.pending && (
+              {!auth.signedIn && !auth.pending && !auth.authOff && (
                 <button onClick={() => runAuth(auth.signIn)}>Sign in to Pango</button>
               )}
               {auth.hasSession && (
