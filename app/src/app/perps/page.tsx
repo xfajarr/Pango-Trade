@@ -263,9 +263,9 @@ export default function PerpsPage() {
                 <LiveChart
                   asset={asset}
                   ticks={ticks}
-                  granularity={Math.min(timeframe, 60)}
+                  granularity={timeframe <= 15 ? timeframe : 5}
                   mode={chartMode}
-                  windowSecs={Math.min(3600, Math.max(30, Math.round(secondsLeft * 1.25)))}
+                  windowSecs={Math.min(900, (timeframe <= 15 ? timeframe : 5) * 120)}
                   reference={mine ? { value: mineBe, label: "Breakeven" } : show ? { value: q.breakeven, label: "Breakeven" } : undefined}
                 />
               ) : (
