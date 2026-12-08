@@ -1,165 +1,299 @@
-# Pango
+<div align="center">
+  <img src="docs/assets/pango-icon.jpeg" width="120" alt="Pango logo" />
 
-Leverage on SOL and BTC that cannot be liquidated. Each position is a fully collateralized call spread (long) or put spread (short): the floor is checked only at expiry, so a wick through it does not close you out, and your max loss is the collateral you put in.
+  <h1>Pango</h1>
 
-Built for the Solana Foundation Perps & Prediction Markets hackathon (submissions close Dec 8, 2026, 4pm ET).
+  <p><strong>Perps that settle like predictions — no liquidation before expiry.</strong></p>
 
-This repository is a pnpm workspace rooted at this directory. The program is live on Solana devnet and the app trades against it by default (`?demo=1` keeps the old paper mode).
+  <p>
+    <a href="https://pangotrade.xyz"><img alt="Live app" src="https://img.shields.io/badge/app-pangotrade.xyz-ff6b13" /></a>
+    <a href="https://api.pangotrade.xyz/health"><img alt="API" src="https://img.shields.io/badge/api-api.pangotrade.xyz-1f2937" /></a>
+    <a href="https://explorer.solana.com/address/7ENCBUJDm1Pc12oK6pFZ3UvjRuDgTxLfFTwFmY6NqWZo?cluster=devnet"><img alt="Program on devnet" src="https://img.shields.io/badge/solana-devnet-9945ff" /></a>
+    <img alt="Anchor 0.32.1" src="https://img.shields.io/badge/anchor-0.32.1-2563eb" />
+    <img alt="Pyth oracle" src="https://img.shields.io/badge/oracle-Pyth-7c3aed" />
+  </p>
 
-## Devnet deployment
+  <p>
+    <a href="https://pangotrade.xyz">Live app</a> ·
+    <a href="#try-it-in-2-minutes">Try it in 2 minutes</a> ·
+    <a href="#how-pango-works">How it works</a> ·
+    <a href="#architecture">Architecture</a> ·
+    <a href="#deployed-addresses">Addresses</a> ·
+    <a href="#local-development">Local development</a>
+  </p>
+</div>
 
-| | Address |
+---
+
+## TL;DR
+
+- Go long or short on **SOL, BTC or ETH** with up to 50x leverage, for a fixed round (15m, 1h, 4h, 1d).
+- **No liquidation before expiry.** A wick through your floor does not close the trade; only the Pyth price at expiry counts.
+- **You can still lose your whole stake.** Max loss is the stake, max profit is capped (about 3x the stake), and both are shown before you trade.
+- Every position is a **fully collateralized call or put spread**. The vault locks the maximum payout on-chain when the trade opens, so winners are always paid.
+- Live on **Solana devnet**, with a scripted **SOL · Scenario** market that shows a whole round — wick, survival, settlement — in two minutes.
+
+Built for the Solana Foundation **Perps & Prediction Markets** hackathon.
+
+## The problem
+
+| | Perps | Prediction markets | Pango |
+| --- | --- | --- | --- |
+| What is judged | The whole price path — one wick and you are liquidated | Only the end result | **Only the end result** |
+| Payout | Scales with the move, unlimited | Fixed: right or wrong | **Scales with the move, capped** |
+| Max loss | Your margin, often taken early by a wick | Your stake | **Your stake, known up front** |
+| Time | Open-ended, with funding | A round with a deadline | **A round with a deadline, no funding** |
+
+Perp traders can be right and still lose: a liquidation wick closes them out before the price comes back. Prediction markets avoid the wick but pay the same whether you are barely right or very right. Pango keeps the deadline of a prediction market and the scaled payout of a perp.
+
+## How Pango works
+
+A Pango **Long** is a call spread: long a call at the **floor**, short a call at the **cap**. A **Short** is the mirror put spread.
+
+```
+floor = entry × (1 − 1/L)        cap = entry × (1 + 3/L)        (long; mirrored for shorts)
+payout at expiry = q × (clamp(price, floor, cap) − floor)
+```
+
+Example: Long SOL 10x from $60 → floor $54, cap $78.
+
+| SOL price at expiry | What the trader receives |
 | --- | --- |
-| Program `pango` | `7ENCBUJDm1Pc12oK6pFZ3UvjRuDgTxLfFTwFmY6NqWZo` |
+| at or below $54 (floor) | $0 — the whole stake is lost |
+| between $54 and $78 | rises linearly with the price |
+| at the breakeven (just above entry) | the stake back |
+| at or above $78 (cap) | the maximum payout (about 4x the stake) |
+
+The **cap is what makes it safe**: the maximum payout is finite, so the vault can lock it in full when the position opens. No margin, no margin calls, no liquidation. The **breakeven sits slightly beyond the entry** because the trader pays a 0.4% open fee and the option value of surviving wicks.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor T as Trader
+  participant P as Pango program
+  participant V as Vault
+  participant K as Keeper
+  participant O as Pyth
+  T->>P: open_position(market, side, leverage, round, stake)
+  P->>O: read verified price
+  P->>V: take stake, lock max payout
+  Note over P,V: price can wick through the floor — nothing happens
+  K->>O: fetch the update that covers the expiry second
+  K->>P: settle_position (permissionless)
+  P->>T: payout from the vault, to the owner only
+```
+
+The vault is the counterparty of every trade: it sells the spread, keeps the stake when the trader is wrong, and pays from the locked reserve when the trader is right. Traders can also **close early** (more than 60s before expiry) at the on-chain mark minus 1%, and other users can **Fade** a position — take over part of the vault's side at the current price.
+
+## Try it in 2 minutes
+
+1. Open **https://pangotrade.xyz** and connect a devnet wallet (Phantom, Solflare or Backpack).
+2. Click **Get 1,000 pangoUSD** — the faucet also tops up a little devnet SOL.
+3. Pick the **SOL · Scenario** market and press **Wick, then recovery**.
+4. Open **Long 20x, 2m** right away.
+5. Watch the price flush about 11% — a 10x perp would be liquidated — then recover. The keeper settles your position on-chain at expiry and the payout lands in your wallet.
+
+SOL · Scenario prices are published on-chain by the keeper from scripted scenarios (wick then recovery, short squeeze, rally past the cap, breakdown, fakeout, chop). Positions, payouts and settlement are real program transactions; the price is not market data.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  U["Browser + wallet"] --> W["pango-web<br/>Next.js on Cloudflare"]
+  W -->|"/api/rpc (server-side key, 2s cache)"| H["Helius devnet RPC"]
+  W -->|"/api/pyth/stream"| HE["Pyth Hermes"]
+  W -->|"/api/faucet, /api/sim"| A["pango-api<br/>Worker + Durable Object"]
+  U -->|"sign transactions"| H
+  H --> P["Pango program<br/>Anchor 0.32.1"]
+  P --> PY["Pyth price accounts"]
+  P --> S["Sim oracle"]
+  K["pango-keeper<br/>Cloudflare Container"] -->|"vol, settle, claim, sim prices"| H
+  K --> HE
+  K --> A
+```
+
+| Component | Where | Responsibility |
+| --- | --- | --- |
+| `programs/pango` | Solana devnet | Vaults, positions, Fade, Pyth and sim oracles, fixed-point Black-Scholes pricing |
+| `app/` → `pango-web` | https://pangotrade.xyz | Trading UI, RPC proxy with the key kept server-side, live Pyth chart stream |
+| `apps/api/` → `pango-api` | https://api.pangotrade.xyz | Faucet (1,000 pangoUSD + 0.02 SOL per wallet per day) and the sim scenario schedule, in one Durable Object |
+| `apps/worker/` → `pango-keeper` | https://keeper.pangotrade.xyz/status | Volatility refresh, settlement, Fade claims, sim price publishing; kept alive by a one-minute cron |
+| `packages/sdk/` | — | IDL, types, market feeds, mints and PDA helpers shared by all of the above |
+
+## Deployed addresses
+
+| | Devnet address |
+| --- | --- |
+| Program `pango` | [`7ENCBUJDm1Pc12oK6pFZ3UvjRuDgTxLfFTwFmY6NqWZo`](https://explorer.solana.com/address/7ENCBUJDm1Pc12oK6pFZ3UvjRuDgTxLfFTwFmY6NqWZo?cluster=devnet) |
 | pangoUSD mint (faucet dollar, 6 dp) | `FAwCjbkUKabtZeoEKo1LvUso7sU9ceehz4bd6TAhbvTE` |
 | pangoUSD vault | `CBWQk7Gz8umWRtaRxXQZxDCYtjbip1bpdJjW3ryXdQLx` |
 | Circle devnet USDC vault | `3hibjiye9g7fVFvoXvmsm2LuDVZK5VJGrFghJrBwo3LS` |
-| Sim oracle (SolSim market) | `4C7KMcTExB9813Bx2tZZinZnRTNxF2pcNWjebwJopRtc` |
-| Pyth sponsored feeds (SOL, BTC, ETH) | `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`, `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`, `42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC` |
+| Sim oracle (SOL · Scenario) | `4C7KMcTExB9813Bx2tZZinZnRTNxF2pcNWjebwJopRtc` |
+| Pyth SOL/USD feed | `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` |
+| Pyth BTC/USD feed | `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo` |
+| Pyth ETH/USD feed | `42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC` |
 
-Markets: SOL, BTC and ETH on live Pyth prices (15m, 1h, 4h, 1d), plus **SolSim**, a demo market whose price the keeper publishes on-chain from scripted scenarios (wick then recovery, rally past the cap, breakdown, chop) around the live SOL price. SolSim positions are real on-chain positions in the same vault, last 2 minutes, and settle on the price recorded for their expiry second, so the whole flow is visible in minutes.
+## Security and trust model
 
-Verified on devnet: open, early close, Fade, Fade claim, and keeper settlement for SOL, BTC, ETH and SolSim (`pnpm --filter @pango/worker e2e` reruns open, Fade, close and claim).
+**What the program guarantees**
 
-Devnet trade-offs, stated plainly:
+- **Fully collateralized.** Each position's maximum payout is locked in the vault when it opens; total locked is capped at 80% of the vault and each side at 40%.
+- **Withdrawals cannot touch locked funds**, and **pausing never blocks settlement or early close**.
+- **Exact-expiry settlement.** Live markets settle only on the fully verified Pyth update whose previous publish time is before expiry and whose publish time is at or after it, at most 60 seconds late. The settler cannot pick a better price, and there is no fallback to a spot price.
+- **Market binding.** A position stores its market; live markets reject the sim oracle and the sim market rejects Pyth accounts. Payouts go only to the position owner.
+- **Rounding favors solvency:** reserves round up, payouts round down.
 
-- Live markets accept Pyth prices up to 60s old, because devnet sponsored feeds publish about every 20s. Mainnet should go back to 15s and post fresh Hermes updates.
-- Volatility is set by the keeper from 7-day realized Hyperliquid candles (floor 30%), refreshed every 10 minutes; the program rejects volatility older than 30 minutes.
-- Settlement of live markets needs a Hermes API key (historical updates); SolSim prices are published by the keeper and are not market data.
-- The program is built for SBPFv3 (`cargo build-sbf --manifest-path programs/pango/Cargo.toml --tools-version v1.58 --arch v3`), which devnet now requires; LiteSVM tests run the default build of the same source.
+**What is trusted, stated plainly**
 
-## Layout
+- **Volatility is set by the keeper** from 7-day realized Hyperliquid candles (30% floor), refreshed every 10 minutes; the program refuses volatility older than 30 minutes.
+- **Devnet trade-offs:** live markets accept Pyth prices up to 60s old because devnet sponsored feeds publish about every 20s (mainnet should return to 15s and post fresh Hermes updates); the SOL · Scenario price is published by the keeper; settlement of live markets needs a Hermes API key.
+- **The program is built for SBPFv3**, which devnet now requires; LiteSVM tests run the default build of the same source.
+- Not audited. Devnet only.
+
+## Liquidity and Phoenix
+
+<details>
+<summary><strong>Where the vault's edge comes from</strong></summary>
+
+- 0.4% open fee and a 1% spread on early close.
+- A volatility markup by round length (1.3× for 15m, 1.2× for 1h, 1.15× for 4h, 1.1× for 1d).
+- The stakes of positions that end below their floor.
+
+Each $1 of stake locks roughly $4 of vault capital, and the 40% per-side cap means a one-sided market fills a vault quickly. Netting longs against shorts is on the roadmap.
+</details>
+
+<details>
+<summary><strong>Who fills the vault</strong></summary>
+
+| Source | Why they join |
+| --- | --- |
+| Treasury seed | Proves the model with small position caps |
+| Market-maker partner | Sells short-dated volatility to retail at a markup, hedges elsewhere |
+| LPs (HLP / GLP style) | House edge with risk capped and visible on-chain |
+| Faders | Take part of a position at the house price and keep the stake if the trader is wrong |
+
+A junior tranche (treasury or market maker) takes losses first, so a senior LP tranche only loses once the junior is exhausted.
+</details>
+
+<details>
+<summary><strong>Phoenix: hedging the vault's net delta (roadmap)</strong></summary>
+
+The vault sums the delta of every open position per market and hedges only the **net** exposure with **post-only maker orders** on Phoenix perps, from a separate hedge treasury. User payouts never depend on the hedge — they are already locked on-chain.
+
+Phoenix fees are 0.005% maker and 0.035% taker. In our Monte Carlo simulation (illustrative, not market data), hedging each $100 position at 50x with taker orders costs about $3.5 against $0.4 earned, while maker hedging of 4h–1d rounds at 25–50x leaves the vault about $0.8–1.8 ahead per $100 of stake.
+
+Pitch: *Pango turns no-liquidation demand into maker flow on Phoenix.*
+</details>
+
+## Tech stack
+
+| Layer | Tools |
+| --- | --- |
+| Program | Rust, Anchor 0.32.1, `pyth-solana-receiver-sdk`, fixed-point (WAD) Black-Scholes |
+| Tests | `cargo test`, LiteSVM with pinned devnet Pyth snapshots, Node test runner |
+| Frontend | Next.js 15, React 19, Solana wallet adapter, lightweight-charts, liveline |
+| Backend | Hono, Drizzle + Postgres (SIWS auth), Cloudflare Workers and Durable Objects |
+| Keeper | Node 24, Pyth Solana receiver, Hermes historical updates, Cloudflare Containers |
+| Infra | Cloudflare (OpenNext), Helius RPC, GitHub Actions |
+
+## Repository layout
 
 ```text
-app/            Next.js 15 frontend (Perps, Bets, Leaderboard, Portfolio)
-apps/api/       Hono API; currently exposes /health only
-apps/worker/    Devnet setup, keeper (volatility, settlement, Fade claims, sim prices), smoke and e2e scripts
-programs/pango/ Anchor 0.32.1 program: vault, positions, Fade, Pyth and sim oracles
-packages/sdk/   @pango/sdk built from the generated Anchor IDL and types
-docs/           Product/spec documentation and screenshots
+app/             Next.js frontend: Perps, Fade, Leaderboard, Portfolio, demo replay
+apps/api/        Hono API: SIWS auth, devnet faucet, sim scenario schedule (Node and Workers entry)
+apps/worker/     Devnet setup, keeper, smoke and e2e scripts, Cloudflare Container host
+programs/pango/  Anchor program: vaults, positions, Fade, Pyth and sim oracles
+packages/sdk/    @pango/sdk: generated IDL and types, feeds, mints, PDA helpers, sim scenarios
+docs/            Spec and product flows
 ```
 
-## Install
+## Local development
 
-Use Node.js 24 or newer and pnpm 10.33.2:
+**Prerequisites:** Node.js 24+, pnpm 10.33.2, Rust, Solana CLI and Anchor 0.32.1 (program work only), Docker (optional, for auth).
 
 ```bash
 pnpm install
+pnpm --filter @pango/sdk build                      # uses the committed IDL
+pnpm --filter app dev                               # http://localhost:3000
 ```
 
-## Run the frontend
+<details>
+<summary><strong>Build and test the program</strong></summary>
 
 ```bash
-pnpm --filter app dev
+pnpm build:sdk                                      # anchor build + IDL sync + SDK
+cargo test -p pango                                 # Rust unit tests
+pnpm --filter @pango/sdk test:vault                 # LiteSVM: vaults, positions, Fade, sim market
+pnpm --filter @pango/sdk test:oracle                # LiteSVM: pinned devnet Pyth snapshots
+node --test app/src/lib/ticks.test.mjs              # chart candle aggregation
+
+# devnet build (SBPFv3)
+cargo build-sbf --manifest-path programs/pango/Cargo.toml --tools-version v1.58 --arch v3
 ```
+</details>
 
-Open http://localhost:3000 and connect a devnet wallet (Phantom, Solflare or Backpack). Market prices work without keys (Hyperliquid midpoint fallback); to prefer CoinGecko Analyst instead, set `COINGECKO_PRO_API_KEY` in gitignored `app/.env.local` and restart (see `app/.env.example`); check `curl -fsS http://localhost:3000/api/prices`.
-
-## Run the API
-
-```bash
-pnpm dev:api
-```
-
-The API listens on `PORT` (default `3001`). Health check:
+<details>
+<summary><strong>Run the API, faucet and keeper</strong></summary>
 
 ```bash
-curl http://localhost:3001/health
-# {"status":"ok"}
-```
+docker compose -p pango-siws up -d --build          # Postgres + migrations + API with SIWS auth on :3001
+FAUCET_PATH=/path/to/pango-faucet.json pnpm dev:api # or the API alone, with the faucet
 
-## Wallet sign-in (SIWS)
-
-The API can authenticate a wallet with Sign In With Solana. The browser talks to the API through a same-origin Next.js rewrite for `/api/auth/*`, so cookies stay first-party.
-
-Local backend with Docker Compose (OrbStack or Docker Desktop):
-
-```bash
-docker compose -p pango-siws up -d --build
-```
-
-This starts Postgres, runs the reviewed Drizzle migrations as a one-shot `migrate` service, then starts the API on `127.0.0.1:3001` by default. If port 3001 is already taken on the host, publish another port instead:
-
-```bash
-API_HOST_PORT=4301 docker compose -p pango-siws up -d
-```
-
-Then run the frontend on the host with the API origin pointed at the published port:
-
-```bash
-PANGO_API_ORIGIN=http://127.0.0.1:3001 pnpm --filter app dev --port 3000
-```
-
-If you used the `API_HOST_PORT` override above, change the URL accordingly (for example `http://127.0.0.1:4301`).
-
-Open http://localhost:3000/perps?demo=0 (the API only accepts this Origin), click **Connect wallet** and choose a wallet. Approve the connection if your wallet asks, then sign the SIWS message when prompted. If you decline, you can retry from the wallet menu. Refreshing or auto-reconnecting never requests a signature. **Sign out** clears the session. Disconnect also revokes the Pango session before disconnecting the wallet. Sign-in only proves wallet ownership — no transaction is sent and no RPC call is required. User profiles store only an ID, wallet address and timestamps; session tokens are hashed.
-
-The header shows the connected wallet's Devnet SOL and devnet USDC (`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`) balances; the header icons are the [Solana logomark mirrored by React Web3 Icons](https://cdn.jsdelivr.net/npm/react-web3-icons@5.1.0/dist/svg/chain/Solana.svg) and the [Circle USDC logo via Wikimedia](https://upload.wikimedia.org/wikipedia/commons/4/4a/Circle_USDC_Logo.svg), vendored under `app/public/`.
-
-`PANGO_API_ORIGIN` is server-only and never shipped to the browser. In deployments set it to the API origin and set `AUTH_ORIGIN` on the API to the app's HTTPS origin (the API rejects non-localhost HTTP origins). Do not share sessions between preview and production.
-
-The host `pnpm dev:api` still works for a health-check-only API, or for auth if `DATABASE_URL` and `AUTH_ORIGIN` are set and `pnpm --filter @pango/api db:migrate` has run against that database. API integration tests run against a dedicated disposable database via `TEST_DATABASE_URL`; test schemas are left in that database. Never reset a shared database to make a migration pass.
-
-For maintainers: `apps/api/src/app.ts` only composes the app (`/health`, `/ready`, the `/api/auth` mount and shared JSON errors); `apps/api/src/index.ts` owns process lifecycle and graceful shutdown. Auth lives under `apps/api/src/auth/`: `routes.ts` (HTTP handlers, cookies and Zod input schemas from `input.ts`), `siws.ts` (SIWS messages, cookie tokens, canonical encoding and signature verification — no Hono/Postgres), `store.ts` (Drizzle queries, transactions and rate limits) and `config.ts` (env normalizers). The typed schema is `apps/api/src/db/schema.ts`; reviewed SQL lives in `apps/api/drizzle/` (regenerate with `pnpm --filter @pango/api db:generate`, review before committing). The initial migration adopts a fresh database or the exact legacy auth schema only — it does not repair arbitrary schema drift. The worker service and ingress remain out of scope.
-
-## Build the program and SDK
-
-```bash
-pnpm build:sdk
-```
-
-This runs `anchor build`, copies `target/idl/pango.json` and `target/types/pango.ts` into `packages/sdk/src/generated/`, then type-checks and emits `@pango/sdk` to `packages/sdk/dist/`. It requires a local Rust, Solana CLI and Anchor 0.32.1 toolchain. The program ID is the devnet deployment; it is not a mainnet deployment.
-
-For local deployment from a fresh checkout, run `pnpm build:program` once to generate an ignored local keypair, then `anchor keys sync` and `pnpm build:sdk` to align the program and SDK with that keypair. Do not use the generated local keypair for a shared deployment.
-
-When the frontend or worker is ready to consume the SDK, add `"@pango/sdk": "workspace:*"` to that package's dependencies.
-
-The read-only `read_price(market)` instruction reads fully verified Pyth Core SOL/USD and BTC/USD prices and returns a `u64` in 6-decimal USD units, rounded down. The program picks the expected feed, not the caller. Both markets enforce a 15-second age limit, 2-second future skew, and a 1% confidence limit. To add a market, append an `OracleMarket` variant in `programs/pango/src/market.rs`, map it to its official feed ID in `programs/pango/src/oracle/config.rs`, and test that mismatched price accounts are rejected.
-
-On devnet, the shard-0 price-update accounts (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` for SOL/USD, `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo` for BTC/USD) are readable through the public RPC with no Hermes key — and are rejected when older than 60s. Hermes access for historical or push data needs its own credential, but nothing paid is required for this stage.
-
-Run the SBF integration tests with `pnpm build:program` followed by `pnpm --filter @pango/sdk test:oracle`. LiteSVM loads the compiled binary and pinned public Devnet Pyth account snapshots (recorded at slot 530696549), with the clock set to the snapshot time. The suite runs offline and never deploys or posts an oracle update.
-
-`read_expiry_price(market, expiry)` is the shared settlement gate for Perps and Fade: it accepts only the fully verified Pyth update that first covers the expiry — previous publish time strictly before expiry, publish time at or after it, and at most 60 seconds late. Keeper delay is fine, but a publish ahead of the chain clock or later than the cap is rejected, and there is no fallback to a latest or paper price. It only reads; it does not open, settle, or move tokens, and real position instructions will bind expiry and market from on-chain state rather than transaction arguments.
-
-The Rust `spread` module computes fixed-point entry quotes, capped long/short payouts, and maximum reserves. Oracle prices and collateral use 6 decimals; quantity uses 9. Reserve rounds up and settlement payout rounds down.
-
-Perps Devnet vault instructions: `initialize_vault`, `fund_vault`, `withdraw_vault`. Initialization requires the program upgrade authority and the canonical Devnet USDC mint. The token account is PDA-controlled; withdrawals cannot spend `total_locked`. After `pnpm build:program`, run the LiteSVM tests with `pnpm --filter @pango/sdk test:vault`.
-
-For SOL Perps, `configure_perps` sets a time-limited volatility input and can pause new positions. `open_position` quotes the spread and reserves its full capped payout. Anyone can call `settle_position` with the verified Pyth update covering expiry; funds go only to the position owner's USDC account. If the exact update cannot be sourced, settlement waits rather than substituting a spot price.
-
-The owner can `close_position` more than 60 seconds before expiry. It requires a fresh Pyth price and current volatility and pays the on-chain mark minus 1%, rounded down. `min_payout` bounds slippage. Early close and expiry settlement both work while new entries are paused.
-
-`open_fade` lets a third party take over a basis-point share of an active position. The fader deposits the difference between their share of the reserve and of the current mark, each rounded down. After expiry settlement or early close, anyone can call `claim_fade` to pay the fader their share of the reserve minus the actual trader payout. The vault keeps pending claims locked, and the last claim releases rounding dust. Position and Fade accounts remain as receipts; their nonces cannot be reused. These instructions are tested in LiteSVM and on devnet.
-
-## Data sources
-
-- `/api/prices`: BTC/ETH/SOL snapshots. CoinGecko Analyst (`COINGECKO_PRO_API_KEY`) is preferred when configured; otherwise (or when an Analyst quote is missing/stale) each symbol falls back to a real Hyperliquid L2 best-bid/ask midpoint, and every quote carries its own `source` and `publishTime`. A quote is fresh for 90s; if both upstreams fail the route keeps last-known values (stale, still timestamped) or returns 503. These simulated marks drive paper positions — on-chain settlement design is unchanged.
-- `/api/candles`: OHLC history from the Hyperliquid perp feed (`candleSnapshot`, refreshed roughly every 15s in the chart; `6h` bars are built from three 2h bars server-side). It is a snapshot feed, not a websocket or tick stream.
-- `/api/coins`: 24h stats and token logos from the CoinGecko demo tier (cached 60s), independent of the price feed.
-- `/api/events`, `/api/leaderboard`, `/api/activity`: every open, close, settle and bet from connected wallets is appended to `app/.data/events.jsonl`; the leaderboard, live trades and open interest are computed from it. No seeded or example rows. This file store is the stand-in for the Helius indexer that will read the Anchor program.
-
-## Cloudflare deployment
-
-| Worker | Domain | What runs |
-| --- | --- | --- |
-| `pango-web` (`app/`, OpenNext) | https://pangotrade.xyz | Next.js app, `/api/rpc` proxy (server-only `SOLANA_RPC_URL`), `/api/pyth/stream` (server-only `PYTH_API_KEY`) |
-| `pango-api` (`apps/api/`) | https://api.pangotrade.xyz | Hono app in one Durable Object: faucet (`FAUCET_SECRET`) and the sim scenario schedule; auth is off until a reachable Postgres is configured |
-| `pango-keeper` (`apps/worker/`) | https://keeper.pangotrade.xyz/status | Cloudflare Container running the keeper (`PANGO_ADMIN_SECRET`, `PYTH_API_KEY`, `SOLANA_RPC_URL`), kept alive by a one-minute cron |
-
-`.github/workflows/deploy.yml` deploys whichever of the three changed on every push to `main` (or on manual dispatch). It needs the repository secrets `CLOUDFLARE_API_TOKEN` (Edit Cloudflare Workers template) and `CLOUDFLARE_ACCOUNT_ID`. Runtime keys live only in Cloudflare (`wrangler secret put`), never in the build.
-
-## Run the keeper and faucet
-
-```bash
-cp apps/worker/.env.example apps/worker/.env   # fill key paths and PYTH_API_KEY
-pnpm --filter @pango/worker start              # volatility, settlement, Fade claims, sim prices
-FAUCET_PATH=/path/to/pango-faucet.json pnpm dev:api   # POST /api/faucet: 1,000 pangoUSD + 0.02 SOL, once a day
+cp apps/worker/.env.example apps/worker/.env        # key paths, PYTH_API_KEY, PANGO_API_URL
+pnpm --filter @pango/worker start                   # volatility, settlement, Fade claims, sim prices
+pnpm --filter @pango/worker e2e                     # devnet: open, Fade, early close, claim
 ```
 
 The keeper must stay running: without it volatility goes stale after 30 minutes (new positions are refused) and expired positions wait for settlement. Settlement is permissionless, so anyone holding the expiry price update can settle.
+</details>
 
-## What is still paper
+<details>
+<summary><strong>Environment variables</strong></summary>
 
-- `?demo=1` paper mode and the `/demo` replay page; leaderboard and activity in on-chain mode come from program accounts.
-- Bets rounds (15m, 1h, daily close) are priced from the live price; the pm-AMM pool lands with the program.
+| Where | Variable | Purpose |
+| --- | --- | --- |
+| `app` (server) | `SOLANA_RPC_URL` | RPC behind `/api/rpc`; never use a `NEXT_PUBLIC_` prefix for it |
+| `app` (server) | `PYTH_API_KEY`, `HERMES_URL` | Live Pyth chart stream |
+| `app` (server) | `PANGO_API_ORIGIN` | Target of the `/api/auth`, `/api/faucet` and `/api/sim` rewrites |
+| `app` (server) | `COINGECKO_PRO_API_KEY` | Optional market snapshots |
+| `apps/api` | `FAUCET_SECRET` or `FAUCET_PATH`, `SOLANA_RPC_URL` | Devnet faucet |
+| `apps/api` | `DATABASE_URL`, `AUTH_ORIGIN`, `AUTH_CHAIN_ID` | SIWS auth |
+| `apps/worker` | `PANGO_ADMIN_SECRET` or `PANGO_ADMIN_PATH`, `PYTH_API_KEY`, `SOLANA_RPC_URL`, `PANGO_API_URL` | Keeper |
+</details>
+
+<details>
+<summary><strong>Deployment and CI</strong></summary>
+
+`.github/workflows/deploy.yml` deploys whichever of `pango-web`, `pango-api` and `pango-keeper` changed on every push to `main` (or on manual dispatch). It needs the repository secrets `CLOUDFLARE_API_TOKEN` (Edit Cloudflare Workers template) and `CLOUDFLARE_ACCOUNT_ID`. Runtime keys live only in Cloudflare (`wrangler secret put`), never in the build.
+</details>
+
+<details>
+<summary><strong>Wallet sign-in (SIWS)</strong></summary>
+
+The API authenticates a wallet with Sign In With Solana. The browser reaches it through a same-origin Next.js rewrite for `/api/auth/*`, so cookies stay first-party. Sign-in only proves wallet ownership — no transaction is sent. Challenges are single-use, session tokens are hashed, and profiles store only an ID, wallet address and timestamps. Auth is off on Cloudflare until a reachable Postgres is configured; trading does not require it.
+</details>
+
+## Testing status
+
+| Check | Result |
+| --- | --- |
+| Rust unit tests (`cargo test -p pango`) | 27 passing |
+| LiteSVM integration tests (vault, positions, Fade, sim market, oracle) | 26 passing |
+| Devnet end to end | open, early close, Fade, Fade claim and keeper settlement verified for SOL, BTC, ETH and SOL · Scenario |
+| Chart candle aggregation (`ticks.test.mjs`) | passing |
+
+## Roadmap
+
+- Hedge the vault's net delta with maker orders on Phoenix perps.
+- Senior and junior LP tranches; open faders and LPs after a public track record.
+- Net long against short exposure to free vault capital.
+- Volatility from Pyth Benchmarks and vault utilization instead of a keeper input.
+- Mainnet beta with tight position caps; return the price age limit to 15s.
+
+## Links
+
+- Live app: https://pangotrade.xyz
+- API health: https://api.pangotrade.xyz/health
+- Keeper status: https://keeper.pangotrade.xyz/status
+- Program on Solana Explorer: https://explorer.solana.com/address/7ENCBUJDm1Pc12oK6pFZ3UvjRuDgTxLfFTwFmY6NqWZo?cluster=devnet
+- Spec: [`docs/spec-backend-smart-contract.md`](docs/spec-backend-smart-contract.md)
