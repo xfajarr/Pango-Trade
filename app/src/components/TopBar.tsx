@@ -1,6 +1,12 @@
 "use client";
 
 import Link from "next/link";
+
+const hardNav = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+  e.preventDefault();
+  window.location.assign(e.currentTarget.href);
+};
 import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
@@ -156,12 +162,12 @@ export function TopBar() {
       <div className="gut top-bar">
         <DotGlow origin={[0.5, 0]} reach={0.45} strength={0.9} />
         <div className="top-in max">
-          <Link className="brand" href="/perps" aria-label="Pango home">
+          <Link className="brand" href="/perps" onClick={hardNav} aria-label="Pango home">
             <span>pango</span>
           </Link>
           <Slide as="nav" className="nav" aria-label="Main">
             {NAV.map((n) => (
-              <Link key={n.href} href={n.href} aria-current={path.startsWith(n.href) ? "page" : undefined}>{n.label}</Link>
+              <Link key={n.href} href={n.href} onClick={hardNav} aria-current={path.startsWith(n.href) ? "page" : undefined}>{n.label}</Link>
             ))}
           </Slide>
           <div className="top-right">
@@ -175,7 +181,7 @@ export function TopBar() {
     {/* phones: the main nav moves to a tab bar at the bottom (outside the header, whose backdrop blur would trap a fixed child) */}
     <nav className="tabbar" aria-label="Main">
       {NAV.map((n) => (
-        <Link key={n.href} href={n.href} aria-current={path.startsWith(n.href) ? "page" : undefined}>
+        <Link key={n.href} href={n.href} onClick={hardNav} aria-current={path.startsWith(n.href) ? "page" : undefined}>
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{TAB_ICONS[n.href]}</svg>
           <span>{n.label}</span>
         </Link>
