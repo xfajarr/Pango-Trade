@@ -139,6 +139,16 @@ The owner can `close_position` more than 60 seconds before expiry. It requires a
 - `/api/coins`: 24h stats and token logos from the CoinGecko demo tier (cached 60s), independent of the price feed.
 - `/api/events`, `/api/leaderboard`, `/api/activity`: every open, close, settle and bet from connected wallets is appended to `app/.data/events.jsonl`; the leaderboard, live trades and open interest are computed from it. No seeded or example rows. This file store is the stand-in for the Helius indexer that will read the Anchor program.
 
+## Cloudflare deployment
+
+| Worker | Domain | What runs |
+| --- | --- | --- |
+| `pango-web` (`app/`, OpenNext) | https://pangotrade.xyz | Next.js app, `/api/rpc` proxy (server-only `SOLANA_RPC_URL`), `/api/pyth/stream` (server-only `PYTH_API_KEY`) |
+| `pango-api` (`apps/api/`) | https://api.pangotrade.xyz | Hono app in one Durable Object: faucet (`FAUCET_SECRET`) and the sim scenario schedule; auth is off until a reachable Postgres is configured |
+| `pango-keeper` (`apps/worker/`) | https://keeper.pangotrade.xyz/status | Cloudflare Container running the keeper (`PANGO_ADMIN_SECRET`, `PYTH_API_KEY`, `SOLANA_RPC_URL`), kept alive by a one-minute cron |
+
+`.github/workflows/deploy.yml` deploys whichever of the three changed on every push to `main` (or on manual dispatch). It needs the repository secrets `CLOUDFLARE_API_TOKEN` (Edit Cloudflare Workers template) and `CLOUDFLARE_ACCOUNT_ID`. Runtime keys live only in Cloudflare (`wrangler secret put`), never in the build.
+
 ## Run the keeper and faucet
 
 ```bash
