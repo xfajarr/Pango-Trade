@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/assets/pango-icon.jpeg" width="120" alt="Pango logo" />
+  <img src="docs/assets/pango-icon.png" width="120" alt="Pango logo" />
 
   <h1>Pango</h1>
 
