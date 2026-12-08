@@ -1,4 +1,6 @@
 "use client";
+
+import Image from "next/image";
 import { DURATIONS, SIM_DURATIONS, durLabel, maxLevFor } from "@/lib/durations";
 
 import { useEffect, useMemo, useState } from "react";
@@ -21,7 +23,7 @@ import { MARKET_SOURCE_LABELS } from "@/lib/marketPrices";
 import { Slide } from "@/components/Slide";
 import { Skel } from "@/components/Skel";
 import { TxLink } from "@/components/TxLink";
-import { DOLLAR_LABEL } from "@/state/context";
+import { DOLLAR_LABEL, type Dollar } from "@/state/context";
 import { usePythTicks } from "@/lib/usePythTicks";
 import { SIM_SCENARIOS, simScenarioAt } from "@pango/sdk";
 import { useSimControl } from "@/lib/useSimControl";
@@ -292,18 +294,8 @@ export default function PerpsPage() {
 
         <aside className="frame order" aria-label="Open position">
           <DotGlow origin={[1, 0]} reach={0.55} strength={0.6} glow={false} />
-          <div className="fh"><h2>Open position</h2><span className="chip acc" title="Nothing closes your trade before expiry, but the stake can still go to 0">No liquidation · stake can go to 0</span></div>
+          <div className="fh"><h2>Open position</h2></div>
           <div className="form">
-            {chain && (
-              <div className="field">
-                <div className="field-top"><span>Pay with</span><span>Devnet dollars</span></div>
-                <Slide className="seg">
-                  {(["pangoUsd", "circleUsdc"] as const).map((d) => (
-                    <button key={d} aria-pressed={chain.dollar === d} onClick={() => chain.setDollar(d)}>{DOLLAR_LABEL[d]}</button>
-                  ))}
-                </Slide>
-              </div>
-            )}
             <Slide className="side">
               <button className="l" aria-pressed={side === "long"} onClick={() => setSide("long")}><ArrowIcon dir="up" />Long</button>
               <button className="s" aria-pressed={side === "short"} onClick={() => setSide("short")}><ArrowIcon dir="down" />Short</button>
@@ -311,7 +303,14 @@ export default function PerpsPage() {
 
             <div className="field">
               <div className="field-top"><label htmlFor="collateral">You pay (max loss)</label><span>Balance <span className="num">{num(balance)}</span></span></div>
-              <div className="inp"><input id="collateral" inputMode="decimal" autoComplete="off" placeholder="0" value={raw} onChange={(e) => setRaw(e.target.value)} /><span className="unit">{unit}</span><button className="max" onClick={() => setRaw(String(maxAmt))} disabled={!(balance > 0)}>Max</button></div>
+              <div className="inp"><input id="collateral" inputMode="decimal" autoComplete="off" placeholder="0" value={raw} onChange={(e) => setRaw(e.target.value)} />{chain ? (
+                <label className="unit-pick">
+                  <Image src="/usdc.svg" alt="" width={18} height={18} />
+                  <select aria-label="Pay with" value={chain.dollar} onChange={(e) => chain.setDollar(e.target.value as Dollar)}>
+                    {(["pangoUsd", "circleUsdc"] as const).map((d) => <option key={d} value={d}>{DOLLAR_LABEL[d]}</option>)}
+                  </select>
+                </label>
+              ) : <span className="unit">{unit}</span>}<button className="max" onClick={() => setRaw(String(maxAmt))} disabled={!(balance > 0)}>Max</button></div>
               <div className="quick">
                 {QUICK.map((v) => <button key={v} aria-pressed={collateral === v} onClick={() => setRaw(String(v))}>{v}</button>)}
               </div>
