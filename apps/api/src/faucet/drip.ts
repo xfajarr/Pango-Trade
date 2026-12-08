@@ -3,7 +3,7 @@ import {
   createMintToInstruction,
   getAssociatedTokenAddressSync,
 } from '@solana/spl-token';
-import { type Connection, type Keypair, LAMPORTS_PER_SOL, type PublicKey, sendAndConfirmTransaction, SystemProgram, Transaction } from '@solana/web3.js';
+import { type Connection, type Keypair, LAMPORTS_PER_SOL, type PublicKey, SystemProgram, Transaction } from '@solana/web3.js';
 import { MINTS } from '@pango/sdk';
 
 export const DRIP_USD = 1_000;
@@ -20,6 +20,18 @@ export async function drip(connection: Connection, faucet: Keypair, wallet: Publ
   if (sendSol) {
     tx.add(SystemProgram.transfer({ fromPubkey: faucet.publicKey, toPubkey: wallet, lamports: DRIP_SOL * LAMPORTS_PER_SOL }));
   }
-  const signature = await sendAndConfirmTransaction(connection, tx, [faucet], { commitment: 'confirmed' });
+  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+  tx.recentBlockhash = blockhash;
+  tx.feePayer = faucet.publicKey;
+  tx.sign(faucet);
+  const signature = await connection.sendRawTransaction(tx.serialize());
+  for (;;) {
+    const { value } = await connection.getSignatureStatuses([signature]);
+    const status = value[0];
+    if (status?.err) throw new Error('Faucet transaction failed');
+    if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') break;
+    if ((await connection.getBlockHeight('confirmed')) > lastValidBlockHeight) throw new Error('Faucet transaction expired');
+    await new Promise((r) => setTimeout(r, 1_000));
+  }
   return { signature, usd: DRIP_USD, sol: sendSol ? DRIP_SOL : 0 };
 }

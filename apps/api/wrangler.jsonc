@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "pango-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "api.pangotrade.xyz", "custom_domain": true }],
+  "durable_objects": { "bindings": [{ "name": "PANGO_API", "class_name": "PangoApi" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PangoApi"] }],
+  "observability": { "enabled": true }
+}
