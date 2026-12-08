@@ -1,7 +1,7 @@
 import anchor from '@coral-xyz/anchor';
 import { createMint, getOrCreateAssociatedTokenAccount, mintTo, TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { PublicKey, SystemProgram } from '@solana/web3.js';
-import { MINTS, pangoProgramId, vaultAddress, vaultTokenAddress } from '@pango/sdk';
+import { MINTS, pangoProgramId, simOracleAddress, vaultAddress, vaultTokenAddress } from '@pango/sdk';
 import { allVolBps } from './vol.ts';
 import { connection, keypair, log, pango } from './env.ts';
 
@@ -51,4 +51,13 @@ for (const mint of [MINTS.pangoUsd, MINTS.circleUsdc]) {
     admin: admin.publicKey, vault: vaultAddress(mint),
   }).rpc();
   log('configured vault', { mint: mint.toBase58(), vols, sig });
+}
+
+if (!(await connection.getAccountInfo(simOracleAddress()))) {
+  const upgrader = keypair('PANGO_UPGRADE_AUTHORITY');
+  const sig = await pango(upgrader).program.methods.initSimOracle(admin.publicKey).accountsPartial({
+    admin: upgrader.publicKey, program: pangoProgramId, programData, simOracle: simOracleAddress(),
+    systemProgram: SystemProgram.programId,
+  }).rpc();
+  log('initialized sim oracle', { oracle: simOracleAddress().toBase58(), authority: admin.publicKey.toBase58(), sig });
 }
