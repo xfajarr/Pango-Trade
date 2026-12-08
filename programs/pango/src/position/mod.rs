@@ -13,6 +13,7 @@ use crate::spread::quote::{
 use crate::spread::{Spread, SpreadSide};
 use crate::vault::config::{USDC_DECIMALS, VAULT_SEED, VAULT_TOKEN_SEED};
 use crate::vault::{state::Vault, transfer_from_vault};
+use crate::market::MARKET_COUNT;
 use crate::{oracle, OracleMarket};
 use config::*;
 use state::Position;
@@ -20,6 +21,7 @@ use state::Position;
 #[derive(AnchorSerialize, AnchorDeserialize)]
 pub struct OpenPositionArgs {
     pub nonce: u64,
+    pub market: OracleMarket,
     pub side: SpreadSide,
     pub leverage: u8,
     pub duration_index: u8,
@@ -81,6 +83,7 @@ pub struct ClosePosition<'info> {
 pub struct PositionOpened {
     pub position: Pubkey,
     pub owner: Pubkey,
+    pub market: OracleMarket,
     pub side: SpreadSide,
     pub entry_price: u64,
     pub collateral: u64,
@@ -106,14 +109,14 @@ pub struct PositionClosed {
     pub payout: u64,
 }
 
-pub(crate) fn current_vol(vault: &Vault, now: i64) -> Result<u32> {
+pub(crate) fn current_vol(vault: &Vault, market: OracleMarket, now: i64) -> Result<u32> {
     require!(
         vault.vol_updated_at > 0
             && vault.vol_updated_at <= now
             && now - vault.vol_updated_at <= VOL_MAX_AGE_SECONDS,
         PangoError::StaleVolatility
     );
-    Ok(vault.sol_vol_bps)
+    Ok(vault.vol_bps[market.index()])
 }
 
 pub(crate) fn position_spread(p: &Position) -> Result<Spread> {
@@ -128,11 +131,18 @@ fn side_index(side: SpreadSide) -> usize {
     }
 }
 
-pub(crate) fn configure(ctx: Context<ConfigurePerps>, paused: bool, vol_bps: u32) -> Result<()> {
-    require!(valid_volatility(vol_bps), PangoError::InvalidVolatility);
+pub(crate) fn configure(
+    ctx: Context<ConfigurePerps>,
+    paused: bool,
+    vol_bps: [u32; MARKET_COUNT],
+) -> Result<()> {
+    require!(
+        vol_bps.iter().all(|v| valid_volatility(*v)),
+        PangoError::InvalidVolatility
+    );
     let vault = &mut ctx.accounts.vault;
     vault.paused = paused;
-    vault.sol_vol_bps = vol_bps;
+    vault.vol_bps = vol_bps;
     vault.vol_updated_at = Clock::get()?.unix_timestamp;
     Ok(())
 }
@@ -141,8 +151,8 @@ pub(crate) fn open(ctx: Context<OpenPosition>, args: OpenPositionArgs) -> Result
     let a = ctx.accounts;
     require!(!a.vault.paused, PangoError::TradingPaused);
     let now = Clock::get()?.unix_timestamp;
-    current_vol(&a.vault, now)?;
-    let entry_price = oracle::read_price(&a.price_update, OracleMarket::SolUsd, now)?;
+    let vol = current_vol(&a.vault, args.market, now)?;
+    let entry_price = oracle::read_price(&a.price_update, args.market, now)?;
     let within_limit = match args.side {
         SpreadSide::Long => entry_price <= args.limit_price,
         SpreadSide::Short => entry_price >= args.limit_price,
@@ -157,7 +167,7 @@ pub(crate) fn open(ctx: Context<OpenPosition>, args: OpenPositionArgs) -> Result
         args.leverage,
         args.duration_index,
         args.collateral,
-        a.vault.sol_vol_bps,
+        vol,
     )
     .map_err(|_| error!(PangoError::InvalidPositionTerms))?;
     require!(
@@ -208,6 +218,7 @@ pub(crate) fn open(ctx: Context<OpenPosition>, args: OpenPositionArgs) -> Result
         owner: a.owner.key(),
         vault: a.vault.key(),
         nonce: args.nonce,
+        market: args.market,
         side: args.side,
         leverage: args.leverage,
         duration_index: args.duration_index,
@@ -230,6 +241,7 @@ pub(crate) fn open(ctx: Context<OpenPosition>, args: OpenPositionArgs) -> Result
     emit!(PositionOpened {
         position: a.position.key(),
         owner: a.owner.key(),
+        market: args.market,
         side: args.side,
         entry_price,
         collateral: args.collateral,
@@ -245,7 +257,7 @@ pub(crate) fn settle(ctx: Context<SettlePosition>) -> Result<()> {
     require!(!p.settled, PangoError::AlreadySettled);
     let price = oracle::read_expiry_price(
         &a.price_update,
-        OracleMarket::SolUsd,
+        p.market,
         p.expiry,
         Clock::get()?.unix_timestamp,
     )?;
@@ -275,8 +287,8 @@ pub(crate) fn close(ctx: Context<ClosePosition>, min_payout: u64) -> Result<()> 
     let now = Clock::get()?.unix_timestamp;
     let left = p.expiry.checked_sub(now).ok_or(PangoError::CloseCutoff)?;
     require!(left > CLOSE_CUTOFF_SECONDS, PangoError::CloseCutoff);
-    let vol = current_vol(&a.vault, now)?;
-    let price = oracle::read_price(&a.price_update, OracleMarket::SolUsd, now)?;
+    let vol = current_vol(&a.vault, p.market, now)?;
+    let price = oracle::read_price(&a.price_update, p.market, now)?;
     let mark = mark_value(&position_spread(p)?, price, p.duration_index, left, vol)
         .map_err(|_| error!(PangoError::PositionAccounting))?;
     let payout = buyback_value(mark);

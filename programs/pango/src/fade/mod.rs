@@ -11,7 +11,7 @@ use crate::position::{current_vol, position_spread, state::Position};
 use crate::spread::quote::mark_value;
 use crate::vault::config::{USDC_DECIMALS, VAULT_SEED, VAULT_TOKEN_SEED};
 use crate::vault::{state::Vault, transfer_from_vault};
-use crate::{oracle, OracleMarket};
+use crate::oracle;
 use config::{FADE_SEED, FULL_SHARE_BPS};
 use state::Fade;
 
@@ -99,8 +99,8 @@ pub(crate) fn open(
     let now = Clock::get()?.unix_timestamp;
     let left = p.expiry.checked_sub(now).ok_or(PangoError::CloseCutoff)?;
     require!(left > CLOSE_CUTOFF_SECONDS, PangoError::CloseCutoff);
-    let vol = current_vol(&a.vault, now)?;
-    let price = oracle::read_price(&a.price_update, OracleMarket::SolUsd, now)?;
+    let vol = current_vol(&a.vault, p.market, now)?;
+    let price = oracle::read_price(&a.price_update, p.market, now)?;
     let mark = mark_value(&position_spread(p)?, price, p.duration_index, left, vol)
         .map_err(|_| error!(PangoError::PositionAccounting))?;
     let premium = share(mark, share_bps);

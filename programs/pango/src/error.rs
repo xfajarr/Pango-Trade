@@ -26,7 +26,7 @@ pub enum PangoError {
     // Vault errors start at 6100.
     #[msg("Vault initialization requires the program upgrade authority")]
     InvalidUpgradeAuthority = 100,
-    #[msg("Vault requires the canonical Devnet USDC mint with six decimals")]
+    #[msg("Vault requires an allowed six-decimal dollar mint")]
     InvalidMint,
     #[msg("Amount must be greater than zero")]
     InvalidAmount,
@@ -36,7 +36,7 @@ pub enum PangoError {
     // Position errors start at 6200.
     #[msg("Opening positions is paused")]
     TradingPaused = 200,
-    #[msg("SOL volatility has not been set or has expired")]
+    #[msg("Volatility has not been set or has expired")]
     StaleVolatility,
     #[msg("Volatility is outside the supported range")]
     InvalidVolatility,

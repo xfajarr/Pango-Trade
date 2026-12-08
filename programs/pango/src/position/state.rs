@@ -1,6 +1,7 @@
 use anchor_lang::prelude::*;
 
 use crate::spread::SpreadSide;
+use crate::OracleMarket;
 
 #[account]
 #[derive(InitSpace)]
@@ -8,6 +9,7 @@ pub struct Position {
     pub owner: Pubkey,
     pub vault: Pubkey,
     pub nonce: u64,
+    pub market: OracleMarket,
     pub side: SpreadSide,
     pub leverage: u8,
     pub duration_index: u8,

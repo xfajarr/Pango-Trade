@@ -6,7 +6,8 @@ pub(crate) mod state;
 
 use crate::error::PangoError as VaultError;
 use crate::program::Pango;
-use config::{DEVNET_USDC_MINT, USDC_DECIMALS, VAULT_SEED, VAULT_TOKEN_SEED};
+use config::{ALLOWED_MINTS, USDC_DECIMALS, VAULT_SEED, VAULT_TOKEN_SEED};
+use crate::market::MARKET_COUNT;
 use state::Vault;
 
 #[derive(Accounts)]
@@ -17,7 +18,7 @@ pub struct InitializeVault<'info> {
     pub program: Program<'info, Pango>,
     #[account(constraint = program_data.upgrade_authority_address == Some(admin.key()) @ VaultError::InvalidUpgradeAuthority)]
     pub program_data: Account<'info, ProgramData>,
-    #[account(address = DEVNET_USDC_MINT @ VaultError::InvalidMint, constraint = mint.decimals == USDC_DECIMALS @ VaultError::InvalidMint)]
+    #[account(constraint = ALLOWED_MINTS.contains(&mint.key()) @ VaultError::InvalidMint, constraint = mint.decimals == USDC_DECIMALS @ VaultError::InvalidMint)]
     pub mint: Account<'info, Mint>,
     #[account(init, payer = admin, space = 8 + Vault::INIT_SPACE, seeds = [VAULT_SEED, mint.key().as_ref()], bump)]
     pub vault: Account<'info, Vault>,
@@ -47,7 +48,7 @@ pub(crate) fn initialize(ctx: Context<InitializeVault>) -> Result<()> {
         total_locked: 0,
         side_locked: [0; 2],
         paused: true,
-        sol_vol_bps: 0,
+        vol_bps: [0; MARKET_COUNT],
         vol_updated_at: 0,
     });
     Ok(())

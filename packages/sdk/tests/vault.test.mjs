@@ -11,6 +11,7 @@ const programId = new PublicKey(idl.address);
 const loader = new PublicKey('BPFLoaderUpgradeab1e11111111111111111111111');
 const tokenProgram = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
 const usdc = new PublicKey('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU');
+const pangoUsd = new PublicKey('FAwCjbkUKabtZeoEKo1LvUso7sU9ceehz4bd6TAhbvTE');
 const [programData] = PublicKey.findProgramAddressSync([programId.toBuffer()], loader);
 const elf = readFileSync(new URL('../../../target/deploy/pango.so', import.meta.url));
 const coder = new anchor.BorshCoder(idl);
@@ -114,13 +115,13 @@ function setup(mint = usdc) {
     ], signer, { amount: new anchor.BN(amount) }),
     configure: (paused, volBps, signer = admin) => send('configure_perps', [
       meta(signer.publicKey, true), meta(vault, false, true),
-    ], signer, { paused, vol_bps: volBps }),
+    ], signer, { paused, vol_bps: Array.isArray(volBps) ? volBps : [volBps, volBps, volBps] }),
     open: (args, signer = other) => send('open_position', [
       meta(signer.publicKey, true, true), meta(mint), meta(vault, false, true),
       meta(vaultToken, false, true), meta(otherToken, false, true), meta(position, false, true),
       meta(solUpdate), meta(tokenProgram), meta(SystemProgram.programId),
     ], signer, { args: {
-      nonce: new anchor.BN(args.nonce ?? 0), side: args.side, leverage: args.leverage,
+      nonce: new anchor.BN(args.nonce ?? 0), market: args.market ?? { SolUsd: {} }, side: args.side, leverage: args.leverage,
       duration_index: args.durationIndex, collateral: new anchor.BN(args.collateral),
       limit_price: new anchor.BN(args.limitPrice), min_quantity_nanos: new anchor.BN(args.minQuantityNanos ?? 0),
     } }),
@@ -167,6 +168,30 @@ test('initialize_vault rejects a non-canonical mint', () => {
   const env = setup(fake);
   assertRejected(env.init(), 6101);
   assert.equal(env.svm.getAccount(env.vault), null);
+});
+
+test('initialize_vault accepts the Pango devnet dollar as a second vault', () => {
+  const env = setup(pangoUsd);
+  assertSuccess(env.init());
+  assert.equal(env.vaultState().mint.toBase58(), pangoUsd.toBase58());
+});
+
+test('positions bind their market: a BTC position cannot open on the SOL feed', () => {
+  const env = setup();
+  assertSuccess(env.init());
+  assertSuccess(env.manage('fund_vault', 60_000_000));
+  assertSuccess(env.configure(false, [1_000, 1_000, 1_000]));
+  assertRejected(env.open({
+    market: { BtcUsd: {} }, side: { Long: {} }, leverage: 5, durationIndex: 0, collateral: 10_000_000,
+    limitPrice: 1_000_000_000_000,
+  }), 6000);
+  assert.equal(env.svm.getAccount(env.position), null);
+});
+
+test('configure_perps rejects any out-of-range market volatility', () => {
+  const env = setup();
+  assertSuccess(env.init());
+  assertRejected(env.configure(false, [1_000, 1_000, 50_000]), 6202);
 });
 
 test('fund and withdraw move exact balances', () => {

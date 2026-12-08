@@ -10,7 +10,7 @@ pub mod spread;
 mod vault;
 
 pub use fade::*;
-pub use market::OracleMarket;
+pub use market::{OracleMarket, MARKET_COUNT};
 pub use position::*;
 pub use vault::*;
 
@@ -44,7 +44,11 @@ pub mod pango {
         vault::withdraw(ctx, amount)
     }
 
-    pub fn configure_perps(ctx: Context<ConfigurePerps>, paused: bool, vol_bps: u32) -> Result<()> {
+    pub fn configure_perps(
+        ctx: Context<ConfigurePerps>,
+        paused: bool,
+        vol_bps: [u32; MARKET_COUNT],
+    ) -> Result<()> {
         position::configure(ctx, paused, vol_bps)
     }
 

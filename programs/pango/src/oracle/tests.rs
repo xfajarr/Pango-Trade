@@ -4,6 +4,7 @@ use pyth_solana_receiver_sdk::price_update::{get_feed_id_from_hex, PriceFeedMess
 const NOW: i64 = 1_000;
 const SOL_FEED: &str = "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d";
 const BTC_FEED: &str = "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43";
+const ETH_FEED: &str = "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace";
 
 fn update(feed_id: [u8; 32]) -> PriceUpdateV2 {
     PriceUpdateV2 {
@@ -62,6 +63,10 @@ fn verifies_the_requested_market_feed() {
     );
     assert_market_error(&btc, OracleMarket::SolUsd, OracleError::WrongFeed);
     assert_market_error(&sol, OracleMarket::BtcUsd, OracleError::WrongFeed);
+    let eth = update(get_feed_id_from_hex(ETH_FEED).unwrap());
+    assert!(read_price(&eth, OracleMarket::EthUsd, NOW).is_ok());
+    assert_market_error(&eth, OracleMarket::SolUsd, OracleError::WrongFeed);
+    assert_market_error(&sol, OracleMarket::EthUsd, OracleError::WrongFeed);
 }
 
 #[test]
@@ -83,9 +88,9 @@ fn rejects_partial_verification() {
 #[test]
 fn rejects_stale_price() {
     let mut u = sol_update();
-    u.price_message.publish_time = NOW - 16;
+    u.price_message.publish_time = NOW - 61;
     assert_error(&u, OracleError::StalePrice);
-    u.price_message.publish_time = NOW - 15;
+    u.price_message.publish_time = NOW - 60;
     assert!(read_price(&u, OracleMarket::SolUsd, NOW).is_ok());
     u.price_message.publish_time = 0;
     assert_error(&u, OracleError::StalePrice);

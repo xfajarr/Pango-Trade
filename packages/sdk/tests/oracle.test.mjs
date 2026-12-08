@@ -86,6 +86,6 @@ test('rejects the wrong account discriminator even under the Pyth owner', () => 
   assertRejected(readPrice('SolUsd', 'SolUsd', { corruptDiscriminator: true }), 3002, 'AccountDiscriminatorMismatch');
 });
 
-test('rejects a genuine SOL update once 16 seconds old', () => {
-  assertRejected(readPrice('SolUsd', 'SolUsd', { age: 16 }), 6002, 'StalePrice');
+test('rejects a genuine SOL update once 61 seconds old', () => {
+  assertRejected(readPrice('SolUsd', 'SolUsd', { age: 61 }), 6002, 'StalePrice');
 });
