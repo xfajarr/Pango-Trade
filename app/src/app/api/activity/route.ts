@@ -9,7 +9,7 @@ const bucket = (lev: number) => (lev <= 5 ? 0 : lev <= 10 ? 1 : lev <= 20 ? 2 : 
 export async function GET() {
   const events = await readEvents();
   const closed = new Set(events.filter((e) => e.type === "close" || e.type === "settle").map((e) => e.id));
-  const oi: Activity["oi"] = { SOL: [0, 0, 0, 0, 0], BTC: [0, 0, 0, 0, 0], ETH: [0, 0, 0, 0, 0] };
+  const oi: Activity["oi"] = { SOL: [0, 0, 0, 0, 0], BTC: [0, 0, 0, 0, 0], ETH: [0, 0, 0, 0, 0], SIM: [0, 0, 0, 0, 0] };
   let openInterest = 0;
   for (const e of events) {
     if (e.type !== "open" || closed.has(e.id) || !e.lev) continue;

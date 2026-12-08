@@ -4,7 +4,7 @@ import { durLabel } from "@/lib/durations";
 import { useEffect, useState } from "react";
 import { useMarket } from "@/state/market";
 import { usePango } from "@/state/pango";
-import { countdown, pct, px, signedUsd, usd } from "@/lib/format";
+import { countdown, pct, px, signedUsd, usd, assetLabel } from "@/lib/format";
 import type { Position } from "@/lib/types";
 import { useToast } from "./Toasts";
 import { TokenLogo } from "./TokenLogo";
@@ -74,7 +74,7 @@ export function PositionsTable({ withClose = true }: { withClose?: boolean }) {
             <th>Floor → cap</th>
             <th className="r">Entry</th>
             <th className="r">Mark</th>
-            <th className="r">PnL</th>
+            <th className="r">PnL if closed now</th>
             <th className="r">Value</th>
             <th>Above floor</th>
             <th className="r">Settles in</th>
@@ -99,7 +99,7 @@ export function PositionsTable({ withClose = true }: { withClose?: boolean }) {
                   <div className="mkt-name">
                     <TokenLogo asset={p.asset} size={28} />
                     <div className="cell2">
-                      <span className="cell2-top"><b>{p.asset}</b><span className={`chip ${p.side === "long" ? "up" : "down"}`}>{p.side === "long" ? "Long" : "Short"} {p.lev}x</span></span>
+                      <span className="cell2-top"><b>{assetLabel(p.asset)}</b><span className={`chip ${p.side === "long" ? "up" : "down"}`}>{p.side === "long" ? "Long" : "Short"} {p.lev}x</span></span>
                       <span className="sub num">{usd(p.collateral, 0)} in · {durLabel(p.days)}</span>
                     </div>
                   </div>
@@ -112,7 +112,7 @@ export function PositionsTable({ withClose = true }: { withClose?: boolean }) {
                 </td>
                 <td data-label="Entry" className="r num">{px(p.asset, p.entry)}</td>
                 <td data-label="Mark" className="r num">{m.ready ? px(p.asset, m.price) : <Skel />}</td>
-                <td data-label="PnL" className="r">
+                <td data-label="PnL if closed now" className="r">
                   <div className="cell2">
                     <span className={`pnl-big ${tone}`}>{signedUsd(pnl)}</span>
                     <span className={`sub num ${tone}`}>{pct(pnl / p.collateral, 1)}</span>
@@ -142,11 +142,11 @@ export function PositionsTable({ withClose = true }: { withClose?: boolean }) {
                         const got = r.value;
                         {
                           const side = p.side === "long" ? "Long" : "Short";
-                          toast(`Closed ${p.asset} ${side} ${p.lev}x`, <TxLink sig={r.sig} />, got >= p.collateral ? "up" : "down", {
+                          toast(`Closed ${assetLabel(p.asset)} ${side} ${p.lev}x`, <TxLink sig={r.sig} />, got >= p.collateral ? "up" : "down", {
                             label: "Position closed",
                             value: signedUsd(got - p.collateral),
                             pct: pct((got - p.collateral) / p.collateral, 1),
-                            left: `${p.asset} ${side} ${p.lev}x · ${usd(p.collateral, 0)} in`,
+                            left: `${assetLabel(p.asset)} ${side} ${p.lev}x · ${usd(p.collateral, 0)} in`,
                             right: `Got ${usd(got)}`,
                           });
                         }

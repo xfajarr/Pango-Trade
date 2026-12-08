@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMarket } from "@/state/market";
-import { pct, px } from "@/lib/format";
+import { assetLabel, pct, px } from "@/lib/format";
 import type { Asset } from "@/lib/pricing";
 import { TokenLogo } from "./TokenLogo";
 import { Skel } from "./Skel";
@@ -11,6 +11,7 @@ const ASSETS: { a: Asset; name: string }[] = [
   { a: "SOL", name: "Solana" },
   { a: "BTC", name: "Bitcoin" },
   { a: "ETH", name: "Ethereum" },
+  { a: "SIM", name: "Scenario price · 2m rounds" },
 ];
 
 export function AssetSwitcher({ value, onChange }: { value: Asset; onChange: (a: Asset) => void }) {
@@ -34,7 +35,7 @@ export function AssetSwitcher({ value, onChange }: { value: Asset; onChange: (a:
     <div className="switch-wrap" ref={wrap}>
       <button className="asset-switch" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <TokenLogo asset={value} size={26} />
-        {value}/USD
+        {value === "SIM" ? "SOL · Scenario" : `${value}/USD`}
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="m3.5 5.25 3.5 3.5 3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
       {open && (
@@ -45,7 +46,7 @@ export function AssetSwitcher({ value, onChange }: { value: Asset; onChange: (a:
             return (
               <button key={a} role="option" aria-selected={a === value} onClick={() => { onChange(a); setOpen(false); }}>
                 <TokenLogo asset={a} size={28} />
-                <span className="nm"><b>{a}-PERP</b><small>{name}</small></span>
+                <span className="nm"><b>{a === "SIM" ? assetLabel(a) : `${a}-PERP`}</b><small>{name}</small></span>
                 <span className="px num">{s.ready ? px(a, s.price) : <Skel />}<small className={ch >= 0 ? "up" : "down"}>{pct(ch, 2)}</small></span>
               </button>
             );

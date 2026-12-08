@@ -5,7 +5,7 @@ import { TokenLogo } from "@/components/TokenLogo";
 import { usePango } from "@/state/pango";
 import { leaderRows } from "@/lib/chain";
 import { useMarket } from "@/state/market";
-import { pct, shortAddr, signedUsd, usd } from "@/lib/format";
+import { pct, shortAddr, signedUsd, usd, assetLabel } from "@/lib/format";
 import { userStats } from "@/lib/stats";
 import type { Activity, LeaderRow, TradeEvent } from "@/lib/types";
 import { Slide } from "@/components/Slide";
@@ -15,7 +15,7 @@ const PERIODS = { w: { label: "This week", ms: 7 * 864e5 }, m: { label: "30 days
 type PeriodKey = keyof typeof PERIODS;
 
 function verb(e: TradeEvent) {
-  const what = e.lev ? `${e.side === "long" ? "Long" : "Short"} ${e.asset} ${e.lev}x` : `${e.side === "up" ? "Up" : "Down"} · ${e.label ?? e.asset}`;
+  const what = e.lev ? `${e.side === "long" ? "Long" : "Short"} ${assetLabel(e.asset)} ${e.lev}x` : `${e.side === "up" ? "Up" : "Down"} · ${e.label ?? assetLabel(e.asset)}`;
   const act = { open: "opened", close: "closed", settle: "settled", bet: "bet", resolve: "resolved", fill: "faded" }[e.type];
   return { act, what };
 }
@@ -34,7 +34,7 @@ export default function LeaderboardPage() {
     const since = Number.isFinite(PERIODS[period].ms) ? Date.now() - PERIODS[period].ms : 0;
     setRows(leaderRows(all, since));
     const bucket = (lev: number) => (lev <= 5 ? 0 : lev <= 10 ? 1 : lev <= 20 ? 2 : lev <= 30 ? 3 : 4);
-    const oi: Activity["oi"] = { SOL: [0, 0, 0, 0, 0], BTC: [0, 0, 0, 0, 0], ETH: [0, 0, 0, 0, 0] };
+    const oi: Activity["oi"] = { SOL: [0, 0, 0, 0, 0], BTC: [0, 0, 0, 0, 0], ETH: [0, 0, 0, 0, 0], SIM: [0, 0, 0, 0, 0] };
     const open = all.filter((p) => !p.settled);
     for (const p of open) oi[p.asset][bucket(p.lev)] += p.collateral;
     const dayAgo = Date.now() - 864e5;

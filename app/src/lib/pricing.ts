@@ -2,8 +2,9 @@
 // Floor = S0(1 - 1/L) for longs, S0(1 + 1/L) for shorts. Cap = S0(1 + k/L) / S0(1 - k/L).
 // Payout at expiry = q * (clamp(S_T, floor, cap) - floor) for longs, mirrored for shorts.
 
-export type Asset = "SOL" | "BTC" | "ETH";
-export const ASSETS: Asset[] = ["SOL", "BTC", "ETH"];
+export type Asset = "SOL" | "BTC" | "ETH" | "SIM";
+export type LiveAsset = Exclude<Asset, "SIM">;
+export const ASSETS: LiveAsset[] = ["SOL", "BTC", "ETH"];
 export type Side = "long" | "short";
 
 export const K_CAP = 3; // max profit is ~k times the premium

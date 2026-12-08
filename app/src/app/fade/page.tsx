@@ -14,13 +14,19 @@ import { useMarket } from "@/state/market";
 import { fadeTerms, usePango } from "@/state/pango";
 import { YEAR_MS, probAbove, spreadValue, type Asset, type Side } from "@/lib/pricing";
 import { durLabel } from "@/lib/durations";
-import { countdown, num, pct, px, shortAddr, shortDate, signedUsd, usd, utcTime } from "@/lib/format";
+import { countdown, num, pct, px, shortAddr, shortDate, signedUsd, usd, utcTime, assetLabel } from "@/lib/format";
 import { simBook } from "@/lib/sim";
 import type { BookPosition } from "@/lib/types";
 import { TxLink } from "@/components/TxLink";
 import { DOLLAR_LABEL } from "@/state/context";
 
 const SHARES = [0.25, 0.5, 0.75, 1];
+const SIM_TFS = [
+  { label: "5s", g: 5 },
+  { label: "15s", g: 15 },
+  { label: "1m", g: 60 },
+];
+
 const TFS = [
   { label: "1m", g: 60 },
   { label: "5m", g: 300 },
@@ -53,7 +59,8 @@ function Expand({ open, onClosed, children, flush = false }: { open: boolean; on
 
 /** Chart and key levels for one position, from the fader's point of view. */
 function PositionDetail({ p, line }: { p: BookPosition; line: number }) {
-  const { assets, now } = useMarket();
+  const { assets, now, simTicks } = useMarket();
+  const tfs = p.asset === "SIM" ? SIM_TFS : TFS;
   const lineKey = Math.round(line * 100);
   const levels = useMemo<ChartLevel[]>(() => {
     // floor is always in view; the cap only when it's not far enough to squash the candles
@@ -67,7 +74,7 @@ function PositionDetail({ p, line }: { p: BookPosition; line: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.id, lineKey]);
   const marks = useMemo<ChartMark[]>(() => [{ time: p.opened, text: "Opened", color: "#e8eaed" }], [p.opened]);
-  const [gran, setGran] = useState(p.days <= 1 / 24 ? 60 : p.days <= 4 / 24 ? 300 : 900);
+  const [gran, setGran] = useState(p.asset === "SIM" ? 5 : p.days <= 1 / 24 ? 60 : p.days <= 4 / 24 ? 300 : 900);
   const [full, setFull] = useState(false);
   const a = assets[p.asset];
 
@@ -80,7 +87,7 @@ function PositionDetail({ p, line }: { p: BookPosition; line: number }) {
 
   const tf = (
     <Slide className="seg">
-      {TFS.map((x) => <button key={x.g} aria-pressed={gran === x.g} onClick={() => setGran(x.g)}>{x.label}</button>)}
+      {tfs.map((x) => <button key={x.g} aria-pressed={gran === x.g} onClick={() => setGran(x.g)}>{x.label}</button>)}
     </Slide>
   );
   const legend = (
@@ -109,7 +116,7 @@ function PositionDetail({ p, line }: { p: BookPosition; line: number }) {
       </div>
       </div>
       <div className="chart-box fade-chart">
-        <PriceChart asset={p.asset} granularity={gran} levels={levels} marks={marks} fit />
+        <PriceChart asset={p.asset} granularity={gran} levels={levels} marks={marks} fit ticks={p.asset === "SIM" ? simTicks : undefined} />
       </div>
       {full && createPortal(
         <div className="modal" onClick={(e) => e.target === e.currentTarget && setFull(false)}>
@@ -118,7 +125,7 @@ function PositionDetail({ p, line }: { p: BookPosition; line: number }) {
               <div className="mkt-name">
                 <TokenLogo asset={p.asset} size={28} />
                 <div>
-                  <h3>{shortAddr(p.wallet)} · {p.side === "long" ? "Long" : "Short"} {p.asset} {p.lev}x</h3>
+                  <h3>{shortAddr(p.wallet)} · {p.side === "long" ? "Long" : "Short"} {assetLabel(p.asset)} {p.lev}x</h3>
                   <span className="dim num" style={{ fontSize: 13 }}>{usd(p.collateral, 0)} in · entry {px(p.asset, p.entry)} · settles {utcTime(p.expiry)}</span>
                 </div>
               </div>
@@ -130,7 +137,7 @@ function PositionDetail({ p, line }: { p: BookPosition; line: number }) {
               </div>
             </div>
             <div className="chart-box chart-full">
-              <PriceChart asset={p.asset} granularity={gran} levels={levels} marks={marks} fit />
+              <PriceChart asset={p.asset} granularity={gran} levels={levels} marks={marks} fit ticks={p.asset === "SIM" ? simTicks : undefined} />
               {legend}
             </div>
           </div>
@@ -256,7 +263,7 @@ export default function FadePage() {
       label: `Fading ${shortAddr(cur.wallet)}`,
       value: usd(r.stake),
       pct: "locked",
-      left: `${cur.asset} ${cur.side} ${cur.lev}x · win if ${cur.side === "long" ? "below" : "above"} ${px(cur.asset, L!.line)}`,
+      left: `${assetLabel(cur.asset)} ${cur.side} ${cur.lev}x · win if ${cur.side === "long" ? "below" : "above"} ${px(cur.asset, L!.line)}`,
       right: `Up to +${usd(r.premium)}`,
     });
     setRaw("");
@@ -297,9 +304,12 @@ export default function FadePage() {
           </div>
         <div className="frame">
           <div className="fh">
-            <h2>Trades you can fade</h2>
+            <div>
+              <h2>Trades you can fade</h2>
+              {t.positions.length > 0 && <p className="fade-hint">Your own positions aren&apos;t listed — you can&apos;t fade your own trade.</p>}
+            </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Slide className="seg">{(["all", "SOL", "BTC", "ETH"] as const).map((f) => <button key={f} aria-pressed={asset === f} onClick={() => setAsset(f)}>{f === "all" ? "All" : f}</button>)}</Slide>
+              <Slide className="seg">{(["all", "SOL", "BTC", "ETH", "SIM"] as const).map((f) => <button key={f} aria-pressed={asset === f} onClick={() => setAsset(f)}>{f === "all" ? "All" : assetLabel(f)}</button>)}</Slide>
               <Slide className="seg">{(["all", "long", "short"] as const).map((f) => <button key={f} aria-pressed={side === f} onClick={() => setSide(f)}>{f === "all" ? "Both" : f === "long" ? "Longs" : "Shorts"}</button>)}</Slide>
               <Slide className="seg view-seg" role="group" aria-label="View">
                 <button aria-pressed={view === "list"} onClick={() => pickView("list")} aria-label="List view" title="List">
@@ -326,7 +336,7 @@ export default function FadePage() {
                     <div className="bc-pos">
                       <TokenLogo asset={p.asset} size={28} />
                       <div className="cell2">
-                        <span className="cell2-top"><b>{p.asset}</b><span className={`chip ${p.side === "long" ? "up" : "down"}`}>{p.side === "long" ? "Long" : "Short"} {p.lev}x</span></span>
+                        <span className="cell2-top"><b>{assetLabel(p.asset)}</b><span className={`chip ${p.side === "long" ? "up" : "down"}`}>{p.side === "long" ? "Long" : "Short"} {p.lev}x</span></span>
                         <span className="num dim" style={{ fontSize: 12 }}>{usd(p.collateral, 0)} in · {durLabel(p.days)}</span>
                       </div>
                     </div>
@@ -435,17 +445,17 @@ export default function FadePage() {
               <div className="mkt-name">
                 <TokenLogo asset={cur.asset} size={32} />
                 <div>
-                  <h3>{shortAddr(cur.wallet)} is {cur.side} {cur.asset} {cur.lev}x</h3>
+                  <h3>{shortAddr(cur.wallet)} is {cur.side} {assetLabel(cur.asset)} {cur.lev}x</h3>
                   <span className="dim" style={{ fontSize: 13 }}>{usd(cur.collateral, 0)} in · settles {utcTime(cur.expiry)}</span>
                 </div>
               </div>
               <div className="fade-line">
                 <div>
-                  <span>You win if {cur.asset} ends {cur.side === "long" ? "below" : "above"}</span>
+                  <span>You win if {assetLabel(cur.asset)} ends {cur.side === "long" ? "below" : "above"}</span>
                   <b className="num">{px(cur.asset, L.line)}</b>
                 </div>
                 <div className="r">
-                  <span>{cur.asset} now</span>
+                  <span>{assetLabel(cur.asset)} now</span>
                   <b className="num">{assets[cur.asset].ready ? px(cur.asset, assets[cur.asset].price) : <Skel />}</b>
                   {assets[cur.asset].ready && (() => {
                     const S = assets[cur.asset].price;
@@ -556,7 +566,7 @@ export default function FadePage() {
                 <div className="mkt-name">
                   <TokenLogo asset={p.asset} size={28} />
                   <div>
-                    <h3>{shortAddr(p.wallet)} · {p.side === "long" ? "Long" : "Short"} {p.asset} {p.lev}x</h3>
+                    <h3>{shortAddr(p.wallet)} · {p.side === "long" ? "Long" : "Short"} {assetLabel(p.asset)} {p.lev}x</h3>
                     <span className="dim num" style={{ fontSize: 13 }}>{usd(p.collateral, 0)} in · settles in {countdown(p.expiry - now)}</span>
                   </div>
                 </div>

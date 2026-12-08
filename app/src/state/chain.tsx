@@ -1,6 +1,7 @@
 "use client";
 
 
+import { assetLabel } from "@/lib/format";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnchorProvider, BN, type Wallet } from "@coral-xyz/anchor";
 import { useAnchorWallet, useConnection, useWallet } from "@solana/wallet-adapter-react";
@@ -15,7 +16,6 @@ import {
 import { TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import {
   MINTS,
-  PYTH_FEEDS,
   VOL_MAX_AGE_SECONDS,
   createPangoProgram,
   fadeAddress,
@@ -29,6 +29,7 @@ import { PangoContext, type ChainState, type Dollar, type PangoCtx, type VaultVi
 import { ASSETS, YEAR_MS, markValue, payoutAt, quote, spreadValue, volMarkup, type Asset } from "@/lib/pricing";
 import {
   MARKET_OF,
+  priceAccount,
   decodePosition,
   durationIndex,
   errorMessage,
@@ -106,7 +107,7 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
     let alive = true;
     const pull = async () => {
       try {
-        const infos = await connection.getMultipleAccountsInfo(ASSETS.map((a) => PYTH_FEEDS[MARKET_OF[a]].account), "confirmed");
+        const infos = await connection.getMultipleAccountsInfo(ASSETS.map((a) => priceAccount(a)), "confirmed");
         const next: Partial<Record<Asset, OraclePrice>> = {};
         infos.forEach((info, i) => {
           const p = info && parsePriceUpdate(info.data);
@@ -141,7 +142,7 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
           view = {
             paused: v.paused,
             volFresh: volAt > 0 && Date.now() / 1000 - volAt <= VOL_MAX_AGE_SECONDS - 30,
-            vol: { SOL: v.volBps[0] / 1e4, BTC: v.volBps[1] / 1e4, ETH: v.volBps[2] / 1e4 },
+            vol: { SOL: v.volBps[0] / 1e4, BTC: v.volBps[1] / 1e4, ETH: v.volBps[2] / 1e4, SIM: v.volBps[0] / 1e4 },
             balance: bal,
             locked,
             room: { long: Math.max(0, Math.min(bal * 0.8 - locked, bal * 0.4 - sideLocked[0])), short: Math.max(0, Math.min(bal * 0.8 - locked, bal * 0.4 - sideLocked[1])) },
@@ -190,13 +191,18 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
     };
   }, [program, connection, vaultKey, mint, publicKey, tick]);
 
+  const oracleAll = useMemo<Partial<Record<Asset, OraclePrice>>>(
+    () => (assets.SIM.publishTime ? { ...oracle, SIM: { price: assets.SIM.price, publishTime: assets.SIM.publishTime / 1000 } } : oracle),
+    [oracle, assets.SIM.price, assets.SIM.publishTime],
+  );
+
   const spot = useCallback(
     (a: Asset, strict = false) => {
-      const o = oracle[a];
+      const o = oracleAll[a];
       if (o && Date.now() / 1000 - o.publishTime <= ORACLE_MAX_AGE_S) return o.price;
       return strict ? null : assets[a].ready ? assets[a].price : null;
     },
-    [oracle, assets],
+    [oracleAll, assets],
   );
   const volOf = useCallback((a: Asset) => vault?.vol[a] || assets[a].vol, [vault, assets]);
 
@@ -258,7 +264,7 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
     const mine: HistoryItem[] = all
       .filter((p) => p.owner === owner && p.settled)
       .map((p) => ({
-        id: p.address, t: p.expiry, kind: "perp", label: `${p.asset} ${p.side} ${p.lev}x`, asset: p.asset, side: p.side, lev: p.lev,
+        id: p.address, t: p.expiry, kind: "perp", label: `${assetLabel(p.asset)} ${p.side} ${p.lev}x`, asset: p.asset, side: p.side, lev: p.lev,
         days: p.days, collateral: p.collateral, pnl: p.payout - p.collateral,
         outcome: p.closedEarly ? "Closed early" : p.payout === 0 ? "Settled past floor" : p.payout >= p.reserve - 1e-6 ? "Hit cap" : "Settled at expiry",
       }));
@@ -268,7 +274,7 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
         const p = byAddress.get(f.position);
         if (!p) return [];
         return [{
-          id: f.address, t: p.expiry, kind: "fade" as const, label: `Faded ${p.asset} ${p.side} ${p.lev}x`, asset: p.asset,
+          id: f.address, t: p.expiry, kind: "fade" as const, label: `Faded ${assetLabel(p.asset)} ${p.side} ${p.lev}x`, asset: p.asset,
           side: p.side === "long" ? ("short" as const) : ("long" as const), lev: p.lev, days: p.days, collateral: f.stake, pnl: f.payout - f.stake,
           outcome: f.payout >= f.stake + f.premium - 1e-6 ? "Trader lost, you kept it all" : f.payout < f.stake ? "Trader won" : "Trader lost some",
         }];
@@ -340,7 +346,7 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
       })
       .accountsPartial({
         owner: publicKey, ...vaultAccounts(), ownerToken, position,
-        priceUpdate: PYTH_FEEDS[market].account, systemProgram: SystemProgram.programId,
+        priceUpdate: priceAccount(asset), systemProgram: SystemProgram.programId,
       })
       .instruction();
     const r = await send([createAssociatedTokenAccountIdempotentInstruction(publicKey, ownerToken, publicKey, mint), ix]);
@@ -364,7 +370,7 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
       .closePosition(usdBn(v * 0.98))
       .accountsPartial({
         trader: publicKey,
-        settlement: { owner: publicKey, ...vaultAccounts(), ownerToken, position: new PublicKey(id), priceUpdate: PYTH_FEEDS[MARKET_OF[p.asset]].account },
+        settlement: { owner: publicKey, ...vaultAccounts(), ownerToken, position: new PublicKey(id), priceUpdate: priceAccount(p.asset) },
       })
       .instruction();
     const r = await send([createAssociatedTokenAccountIdempotentInstruction(publicKey, ownerToken, publicKey, mint), ix]);
@@ -391,7 +397,7 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
       .openFade(new BN(nonce.toString()), shareBps, usdBn(t.stake * 1.02 + 0.01))
       .accountsPartial({
         fader: publicKey, ...vaultAccounts(), faderToken, position, fade: fadeAddress(position, publicKey, nonce),
-        priceUpdate: PYTH_FEEDS[MARKET_OF[p.asset]].account, systemProgram: SystemProgram.programId,
+        priceUpdate: priceAccount(p.asset), systemProgram: SystemProgram.programId,
       })
       .instruction();
     const r = await send([createAssociatedTokenAccountIdempotentInstruction(publicKey, faderToken, publicKey, mint), ix]);
@@ -440,7 +446,7 @@ export function ChainProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const chain: ChainState = { dollar, setDollar, vault, vaultLoaded, oracle, book, all, claim };
+  const chain: ChainState = { dollar, setDollar, vault, vaultLoaded, oracle: oracleAll, book, all, claim };
 
   return (
     <PangoContext.Provider

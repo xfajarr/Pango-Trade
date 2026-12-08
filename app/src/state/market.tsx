@@ -1,7 +1,10 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ASSETS, realizedVol, type Asset } from "@/lib/pricing";
+import { useConnection } from "@solana/wallet-adapter-react";
+import { simOracleAddress } from "@pango/sdk";
+import { ASSETS, realizedVol, type Asset, type LiveAsset } from "@/lib/pricing";
+import { parseSimOracle, type Tick } from "@/lib/ticks";
 import { MARKET_PRICE_REFRESH_MS, isFreshMarketPrice } from "@/lib/marketPrices";
 import type { Candle, Coin, PriceSnapshot, PricesResponse } from "@/lib/types";
 
@@ -16,6 +19,7 @@ export interface AssetState {
 interface MarketCtx {
   assets: Record<Asset, AssetState>;
   quotes: PricesResponse["prices"];
+  simTicks: Tick[];
   now: number;
   coins: Coin[];
   /** CoinGecko market row for a perp asset (logo, 24h high/low, volume). */
@@ -24,8 +28,10 @@ interface MarketCtx {
   priceAt: (asset: Asset, ms: number) => number | null;
 }
 
-const FALLBACK_VOL: Record<Asset, number> = { SOL: 0.7, BTC: 0.45, ETH: 0.6 };
-const empty = (a: Asset): AssetState => ({ price: 0, publishTime: 0, open24: 0, vol: FALLBACK_VOL[a], ready: false });
+const FALLBACK_VOL: Record<LiveAsset, number> = { SOL: 0.7, BTC: 0.45, ETH: 0.6 };
+const SIM_POLL_MS = 2000;
+const SIM_HISTORY = 3600;
+const empty = (a: LiveAsset): AssetState => ({ price: 0, publishTime: 0, open24: 0, vol: FALLBACK_VOL[a], ready: false });
 
 function withQuote(base: AssetState, quote: PriceSnapshot | undefined, now: number): AssetState {
   return quote ? { ...base, ...quote, ready: isFreshMarketPrice(quote.publishTime, now), open24: base.open24 || quote.price } : base;
@@ -33,22 +39,57 @@ function withQuote(base: AssetState, quote: PriceSnapshot | undefined, now: numb
 
 const Ctx = createContext<MarketCtx | null>(null);
 
-export async function loadCandles(asset: Asset, g: number, n: number, signal?: AbortSignal): Promise<Candle[]> {
+export async function loadCandles(asset: LiveAsset, g: number, n: number, signal?: AbortSignal): Promise<Candle[]> {
   const res = await fetch(`/api/candles?asset=${asset}&g=${g}&n=${n}`, { signal });
   if (!res.ok) throw new Error(`candles ${res.status}`);
   return ((await res.json()) as { candles: Candle[] }).candles;
 }
 
 export function MarketProvider({ children }: { children: React.ReactNode }) {
-  const [history, setHistory] = useState<Record<Asset, AssetState>>({ SOL: empty("SOL"), BTC: empty("BTC"), ETH: empty("ETH") });
+  const { connection } = useConnection();
+  const [history, setHistory] = useState<Record<LiveAsset, AssetState>>({ SOL: empty("SOL"), BTC: empty("BTC"), ETH: empty("ETH") });
+  const simSeen = useRef(new Map<number, number>());
+  const [simTicks, setSimTicks] = useState<Tick[]>([]);
   const [quotes, setQuotes] = useState<PricesResponse["prices"]>({});
   const [now, setNow] = useState(() => Date.now());
-  const minuteCandles = useRef<Record<Asset, Candle[]>>({ SOL: [], BTC: [], ETH: [] });
+  const minuteCandles = useRef<Record<LiveAsset, Candle[]>>({ SOL: [], BTC: [], ETH: [] });
   const [coins, setCoins] = useState<Coin[]>([]);
-  const assets = useMemo(
-    () => ({ SOL: withQuote(history.SOL, quotes.SOL, now), BTC: withQuote(history.BTC, quotes.BTC, now), ETH: withQuote(history.ETH, quotes.ETH, now) }),
-    [history, quotes, now],
-  );
+  const assets = useMemo<Record<Asset, AssetState>>(() => {
+    const last = simTicks[simTicks.length - 1];
+    const sim: AssetState = last
+      ? { price: last.price, publishTime: last.time * 1000, open24: simTicks[0].price, vol: history.SOL.vol, ready: now - last.time * 1000 <= 55_000 }
+      : { ...empty("SOL"), vol: history.SOL.vol };
+    return {
+      SOL: withQuote(history.SOL, quotes.SOL, now),
+      BTC: withQuote(history.BTC, quotes.BTC, now),
+      ETH: withQuote(history.ETH, quotes.ETH, now),
+      SIM: sim,
+    };
+  }, [history, quotes, now, simTicks]);
+
+  useEffect(() => {
+    let alive = true;
+    const key = simOracleAddress();
+    const pull = async () => {
+      try {
+        const info = await connection.getAccountInfo(key, "confirmed");
+        const ring = info && parseSimOracle(info.data);
+        if (!ring || !alive) return;
+        const seen = simSeen.current;
+        for (const t of ring) seen.set(t.time, t.price);
+        const times = [...seen.keys()].sort((a, b) => a - b);
+        for (const t of times.slice(0, Math.max(0, times.length - SIM_HISTORY))) seen.delete(t);
+        setSimTicks(times.slice(-SIM_HISTORY).map((time) => ({ time, price: seen.get(time)! })));
+      } catch {
+      }
+    };
+    void pull();
+    const id = setInterval(pull, SIM_POLL_MS);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [connection]);
 
   // ticker coins + logos, every 60s
   useEffect(() => {
@@ -111,7 +152,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
 
   // 1m candles for round reference prices: refresh each minute, retry quickly after a failure
   useEffect(() => {
-    const fetchedAt: Record<Asset, number> = { SOL: 0, BTC: 0, ETH: 0 };
+    const fetchedAt: Record<LiveAsset, number> = { SOL: 0, BTC: 0, ETH: 0 };
     const pull = () =>
       ASSETS.forEach(async (a) => {
         if (Date.now() - fetchedAt[a] < 55e3) return;
@@ -135,6 +176,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const priceAt = useCallback((asset: Asset, ms: number) => {
+    if (asset === "SIM") return simSeen.current.get(Math.floor(ms / 1000)) ?? null;
     const t = Math.floor(ms / 1000) - (Math.floor(ms / 1000) % 60);
     // exact minute candle, else the nearest one within 5 minutes (exchange feeds can skip quiet minutes)
     let best: Candle | null = null;
@@ -145,7 +187,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
     return best ? (best.time === t ? best.open : best.time < t ? best.close : best.open) : null;
   }, []);
 
-  return <Ctx.Provider value={{ assets, quotes, now, coins, coin, priceAt }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ assets, quotes, simTicks, now, coins, coin, priceAt }}>{children}</Ctx.Provider>;
 }
 
 export function useMarket() {

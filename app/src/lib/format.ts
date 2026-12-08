@@ -7,6 +7,7 @@ export const signedUsd = (n: number, d = 2) => (n >= 0 ? "+" : "-") + "$" + nf(d
 export const num = (n: number, d = 2) => nf(d).format(n);
 export const pct = (n: number, d = 1) => (n >= 0 ? "+" : "") + (n * 100).toFixed(d) + "%";
 export const px = (a: Asset, v: number) => (a === "BTC" ? usd(v, 0) : usd(v, 2));
+export const assetLabel = (a: Asset) => (a === "SIM" ? "SOL·SIM" : a);
 export const utcTime = (t: number) => new Date(t).toISOString().slice(11, 16) + " UTC";
 export const shortDate = (t: number) => new Date(t).toUTCString().slice(5, 11);
 export const shortAddr = (a: string) => a.slice(0, 4) + "…" + a.slice(-4);

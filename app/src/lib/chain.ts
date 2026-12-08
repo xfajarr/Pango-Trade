@@ -1,11 +1,13 @@
 import { BN } from "@coral-xyz/anchor";
-import { DURATIONS, MARKET_SYMBOL, marketOf, type Market } from "@pango/sdk";
+import { DURATIONS, MARKET_SYMBOL, PYTH_FEEDS, marketOf, simOracleAddress, type AnyMarket } from "@pango/sdk";
+import type { PublicKey } from "@solana/web3.js";
 import type { Asset, Side } from "./pricing";
 import type { LeaderRow } from "./types";
 
-export const MARKET_OF: Record<Asset, Market> = { SOL: "SolUsd", BTC: "BtcUsd", ETH: "EthUsd" };
-export const ASSET_OF = (m: Market): Asset => MARKET_SYMBOL[m];
-export const MARKET_INDEX: Record<Asset, number> = { SOL: 0, BTC: 1, ETH: 2 };
+export const MARKET_OF: Record<Asset, AnyMarket> = { SOL: "SolUsd", BTC: "BtcUsd", ETH: "EthUsd", SIM: "SolSim" };
+export const ASSET_OF = (m: AnyMarket): Asset => (m === "SolSim" ? "SIM" : MARKET_SYMBOL[m]);
+export const MARKET_INDEX: Record<Asset, number> = { SOL: 0, BTC: 1, ETH: 2, SIM: 0 };
+export const priceAccount = (a: Asset): PublicKey => (a === "SIM" ? simOracleAddress() : PYTH_FEEDS[MARKET_OF[a] as Exclude<AnyMarket, "SolSim">].account);
 
 export const explorerTx = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
 

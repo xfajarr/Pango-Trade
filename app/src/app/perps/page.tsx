@@ -1,5 +1,5 @@
 "use client";
-import { DURATIONS, durLabel, maxLevFor } from "@/lib/durations";
+import { DURATIONS, SIM_DURATIONS, durLabel, maxLevFor } from "@/lib/durations";
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -14,14 +14,26 @@ import { useToast } from "@/components/Toasts";
 import { useMarket } from "@/state/market";
 import { MIN_COLLATERAL, usePango } from "@/state/pango";
 import { quote, perpLiq, volMarkup, OPEN_FEE, type Asset, type Side } from "@/lib/pricing";
-import { num, pct, px, signedUsd, usd, utcTime } from "@/lib/format";
+import { assetLabel, countdown, num, pct, px, signedUsd, usd, utcTime } from "@/lib/format";
 import { MARKET_SOURCE_LABELS } from "@/lib/marketPrices";
 import { Slide } from "@/components/Slide";
 import { Skel } from "@/components/Skel";
 import { TxLink } from "@/components/TxLink";
 import { DOLLAR_LABEL } from "@/state/context";
+import { usePythTicks } from "@/lib/usePythTicks";
+import { simScenarioAt } from "@pango/sdk";
+
+const FAST_TFS = [
+  { g: 1, label: "1s" },
+  { g: 5, label: "5s" },
+  { g: 15, label: "15s" },
+  { g: 60, label: "1m" },
+];
 
 const TFS = [
+  { g: 1, label: "1s" },
+  { g: 5, label: "5s" },
+  { g: 15, label: "15s" },
   { g: 60, label: "1m" },
   { g: 900, label: "15m" },
   { g: 3600, label: "1h" },
@@ -39,15 +51,26 @@ function settleAt(now: number, days: number) {
 }
 
 export default function PerpsPage() {
-  const { assets, quotes, now, coin } = useMarket();
+  const { assets, quotes, now, coin, simTicks } = useMarket();
   const { balance, positions, openPosition, owner, chain, faucet } = usePango();
   const unit = chain ? DOLLAR_LABEL[chain.dollar] : "USDC";
   const [busy, setBusy] = useState(false);
   const { setVisible } = useWalletModal();
   const toast = useToast();
 
-  const [asset, setAsset] = useState<Asset>("SOL");
-  const [timeframe, setTimeframe] = useState(900);
+  const [asset, setAssetState] = useState<Asset>("SOL");
+  const [timeframe, setTimeframe] = useState(60);
+  const sim = asset === "SIM";
+  const durations = sim ? SIM_DURATIONS : DURATIONS;
+  const setAsset = (a: Asset) => {
+    setAssetState(a);
+    if (a === "SIM") {
+      setDays(SIM_DURATIONS[0].days);
+      if (timeframe > 60) setTimeframe(5);
+    } else if (sim) {
+      setDays(DURATIONS[0].days);
+    }
+  };
   const [side, setSide] = useState<Side>("long");
   const [lev, setLev] = useState(5);
   const [days, setDays] = useState(1);
@@ -72,7 +95,12 @@ export default function PerpsPage() {
   const maxAmt = Math.floor(balance * 100) / 100;
 
   const m = assets[asset];
-  const quoteSource = quotes[asset]?.source;
+  const quoteSource = asset === "SIM" ? undefined : quotes[asset]?.source;
+  const pythTicks = usePythTicks(asset, !!chain && !sim);
+  const ticks = sim ? simTicks : pythTicks;
+  const tfs = sim ? FAST_TFS : TFS;
+  const scen = simScenarioAt(Math.floor(now / 1000));
+  const nextScen = simScenarioAt(scen.start + scen.left).scenario;
   const c = coin(asset);
   const oracle = chain?.oracle[asset];
   const oracleAge = oracle ? Math.max(0, Math.round(now / 1000 - oracle.publishTime)) : Infinity;
@@ -84,18 +112,24 @@ export default function PerpsPage() {
   const ch = c ? c.change24h : m.open24 ? m.price / m.open24 - 1 : 0;
   const show = ready && collateral > 0;
 
+  const mine = positions.find((p) => p.asset === asset && p.expiry > now);
+  const mineBe = mine && mine.q > 0 ? (mine.side === "long" ? mine.floor + mine.collateral / mine.q : mine.floor - mine.collateral / mine.q) : 0;
   const levels = useMemo<ChartLevel[]>(
-    () => (show ? [
+    () => mine ? [
+      { price: mine.floor, color: "#f8607a", title: "Your floor", solid: true, fit: true },
+      { price: mine.cap, color: "#34d399", title: "Your cap", solid: true },
+      { price: mineBe, color: "#e8eaed", title: "Your breakeven", solid: true },
+    ] : show ? [
       { price: liq, color: "#f5b94a", title: "Perp liq" },
       { price: q.floor, color: "#f8607a", title: "Floor" },
       { price: q.cap, color: "#34d399", title: "Cap" },
       { price: q.breakeven, color: "#8a8f98", title: "Breakeven" },
-    ] : []),
+    ] : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [show, Math.round(liq * 100), Math.round(q.floor * 100), Math.round(q.cap * 100), Math.round(q.breakeven * 100)],
+    [mine?.id, show, Math.round(liq * 100), Math.round(q.floor * 100), Math.round(q.cap * 100), Math.round(q.breakeven * 100)],
   );
 
-  let cta = `${side === "long" ? "Long" : "Short"} ${asset} ${lev}x with ${usd(collateral, 0)}`;
+  let cta = `${side === "long" ? "Long" : "Short"} ${assetLabel(asset)} ${lev}x with ${usd(collateral, 0)}`;
   let disabled = false;
   const v = chain?.vault;
   if (chain && !chain.vaultLoaded) { cta = "Loading the vault…"; disabled = true; }
@@ -116,11 +150,11 @@ export default function PerpsPage() {
     const r = await openPosition({ asset, side, lev, days, collateral }).finally(() => setBusy(false));
     if (!r.ok) return toast(r.error, undefined, "down");
     const p = r.value;
-    toast(`Opened ${side === "long" ? "Long" : "Short"} ${asset} ${lev}x`, <TxLink sig={r.sig} />, "up", {
+    toast(`Opened ${side === "long" ? "Long" : "Short"} ${assetLabel(asset)} ${lev}x`, <TxLink sig={r.sig} />, "up", {
       label: "Position opened",
       value: usd(p.collateral),
       pct: `max loss · ${durLabel(p.days)}`,
-      left: `${asset} ${side === "long" ? "Long" : "Short"} ${lev}x · worth $0 ${side === "long" ? "below" : "above"} ${px(asset, p.floor)}`,
+      left: `${assetLabel(asset)} ${side === "long" ? "Long" : "Short"} ${lev}x · worth $0 ${side === "long" ? "below" : "above"} ${px(asset, p.floor)}`,
       right: `Settles ${utcTime(p.expiry)}`,
     });
   };
@@ -139,6 +173,13 @@ export default function PerpsPage() {
               <AssetSwitcher value={asset} onChange={setAsset} />
               <div className="mkt-stats">
                 <div className="bigpx">{m.price > 0 ? px(asset, m.price) : <Skel w={90} />}</div>
+                {sim ? (
+                  <>
+                    <div className="stat"><span>Scenario</span><span>{scen.scenario.title}</span></div>
+                    <div className="stat"><span>Next in</span><span className="num">{countdown(scen.left * 1000)}</span></div>
+                    <div className="stat hide-s"><span>Sim oracle</span><span>{oracle ? (ready ? `${oracleAge}s old` : "Stale") : "Connecting"}</span></div>
+                  </>
+                ) : (<>
                 <div className="stat"><span>24h change</span><span className={ch >= 0 ? "up" : "down"}>{m.ready ? pct(ch, 2) : <Skel w={48} />}</span></div>
                 <div className="stat hide-s"><span>24h high</span><span>{c ? px(asset, c.high24h) : <Skel />}</span></div>
                 <div className="stat hide-s"><span>24h low</span><span>{c ? px(asset, c.low24h) : <Skel />}</span></div>
@@ -149,17 +190,26 @@ export default function PerpsPage() {
                 ) : (
                   <div className="stat hide-s"><span>Paper price feed</span><span>{m.ready && quoteSource ? MARKET_SOURCE_LABELS[quoteSource] : m.price > 0 ? "Delayed" : "Connecting"}</span></div>
                 )}
+                </>)}
               </div>
               <Slide className="seg">
-                {TFS.map((t) => (
+                {tfs.map((t) => (
                   <button key={t.g} type="button" aria-pressed={timeframe === t.g} onClick={() => setTimeframe(t.g)}>
                     {t.label}
                   </button>
                 ))}
               </Slide>
             </div>
+            {sim && (
+              <div className="sim-banner" role="status">
+                <b>{scen.scenario.title}</b>
+                <span>{scen.scenario.blurb}</span>
+                <span className="num">Next: {nextScen.title} in {countdown(scen.left * 1000)}</span>
+                <small>Simulated price on devnet. Positions, payouts and settlement are real on-chain.</small>
+              </div>
+            )}
             <div className="chart-box">
-              <PriceChart asset={asset} granularity={timeframe} levels={levels} />
+              <PriceChart asset={asset} granularity={timeframe} levels={levels} ticks={ticks} />
               {show && (
                 <div className="chart-legend">
                   <span title="Where a normal perp at this leverage gets liquidated. Pango ignores it."><i style={{ color: "var(--warn)" }} />Perp liq {px(asset, liq)} ({pct(liq / q.S - 1, 1)})</span>
@@ -219,7 +269,7 @@ export default function PerpsPage() {
             <div className="field">
               <div className="field-top"><span>Settles in</span><span className="num">{settleAt(now, days)} UTC</span></div>
               <Slide className="dur">
-                {DURATIONS.map((d) => (
+                {durations.map((d) => (
                   <button key={d.label} aria-pressed={days === d.days} onClick={() => pickDuration(d.days)}>{d.label}</button>
                 ))}
               </Slide>
@@ -228,7 +278,7 @@ export default function PerpsPage() {
             <div className="summary">
               <div><span>Max loss (100% of stake)</span><b className="num down">{signedUsd(-Math.max(collateral, 0))}</b></div>
               <div><span>Max profit (capped)</span><b className="num up">{signedUsd(show ? q.maxProfit : 0)}</b></div>
-              <div><span>Profit if {asset} {side === "long" ? "above" : "below"} at expiry</span><b className="num">{ready ? px(asset, q.breakeven) : <Skel />}</b></div>
+              <div><span>Profit if {assetLabel(asset)} {side === "long" ? "above" : "below"} at expiry</span><b className="num">{ready ? px(asset, q.breakeven) : <Skel />}</b></div>
               <div><span>Worth $0 if {side === "long" ? "below" : "above"}</span><b className="num">{ready ? px(asset, q.floor) : <Skel />}</b></div>
             </div>
 
@@ -245,7 +295,7 @@ export default function PerpsPage() {
                   <div className="dlg-head">
                     <div>
                       <h3 id="details-title">Position details</h3>
-                      <p className="num">{asset} {side === "long" ? "Long" : "Short"} {lev}x · {usd(collateral, 0)} · {durLabel(days)}</p>
+                      <p className="num">{assetLabel(asset)} {side === "long" ? "Long" : "Short"} {lev}x · {usd(collateral, 0)} · {durLabel(days)}</p>
                     </div>
                     <button className="dlg-x" aria-label="Close" onClick={() => setDetails(false)}>
                       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="m3.5 3.5 7 7m0-7-7 7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>

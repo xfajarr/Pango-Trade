@@ -13,7 +13,9 @@ const LEGACY = [
   { label: "7d", days: 7, maxLev: 10 },
 ];
 
-const ALL = [...DURATIONS, ...LEGACY];
+export const SIM_DURATIONS = [{ label: "2m", days: 120 / 86400, maxLev: 50 }] as const;
+
+const ALL = [...DURATIONS, ...SIM_DURATIONS, ...LEGACY];
 const find = (days: unknown) => (typeof days === "number" ? ALL.find((x) => Math.abs(x.days - days) < 1e-9) : undefined);
 
 export const MAX_LEV = Math.max(...DURATIONS.map((d) => d.maxLev));
@@ -21,4 +23,4 @@ export const isDuration = (d: unknown) => !!find(d);
 export const maxLevFor = (days: number) => find(days)?.maxLev ?? 10;
 
 export const durLabel = (days: number) =>
-  find(days)?.label ?? (days < 1 / 24 ? `${Math.round(days * 1440)}m` : days < 1 ? `${Math.round(days * 24)}h` : `${days}d`);
+  find(days)?.label ?? (days < 1 / 1440 ? `${Math.round(days * 86400)}s` : days < 1 / 24 ? `${Math.round(days * 1440)}m` : days < 1 ? `${Math.round(days * 24)}h` : `${days}d`);
