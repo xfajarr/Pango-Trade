@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 
 #[error_code]
-pub enum OracleError {
+pub enum PangoError {
     #[msg("Price update does not match the requested market")]
     WrongFeed,
     #[msg("Price update is not fully verified")]
@@ -22,4 +22,14 @@ pub enum OracleError {
     NotExpired,
     #[msg("Price update does not cover the position's expiry")]
     ExpiryNotCovered,
+
+    // Vault errors start at 6100.
+    #[msg("Vault initialization requires the program upgrade authority")]
+    InvalidUpgradeAuthority = 100,
+    #[msg("Vault requires the canonical Devnet USDC mint with six decimals")]
+    InvalidMint,
+    #[msg("Amount must be greater than zero")]
+    InvalidAmount,
+    #[msg("Withdrawal would spend reserved collateral")]
+    InsufficientAvailableBalance,
 }

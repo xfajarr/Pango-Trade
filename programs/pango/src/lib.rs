@@ -1,11 +1,14 @@
 use anchor_lang::prelude::*;
 use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
+mod error;
 mod market;
 mod oracle;
 pub mod spread;
+mod vault;
 
 pub use market::OracleMarket;
+pub use vault::*;
 
 declare_id!("7ENCBUJDm1Pc12oK6pFZ3UvjRuDgTxLfFTwFmY6NqWZo");
 
@@ -23,6 +26,18 @@ pub mod pango {
             market,
             Clock::get()?.unix_timestamp,
         )
+    }
+
+    pub fn initialize_vault(ctx: Context<InitializeVault>) -> Result<()> {
+        vault::initialize(ctx)
+    }
+
+    pub fn fund_vault(ctx: Context<ManageVault>, amount: u64) -> Result<()> {
+        vault::fund(ctx, amount)
+    }
+
+    pub fn withdraw_vault(ctx: Context<ManageVault>, amount: u64) -> Result<()> {
+        vault::withdraw(ctx, amount)
     }
 
     pub fn read_expiry_price(

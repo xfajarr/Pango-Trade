@@ -2,16 +2,15 @@ use anchor_lang::prelude::*;
 use pyth_solana_receiver_sdk::price_update::{PriceFeedMessage, PriceUpdateV2, VerificationLevel};
 
 mod config;
-mod error;
 #[cfg(test)]
 mod tests;
 
+use crate::error::PangoError as OracleError;
 use crate::market::OracleMarket;
 use config::{
     pyth_feed_id, BASIS_POINTS, MAX_CONFIDENCE_BPS, MAX_EXPIRY_UPDATE_DELAY_SECONDS,
     MAX_FUTURE_SKEW_SECONDS, MAX_PRICE_AGE_SECONDS, USD_DECIMALS,
 };
-use error::OracleError;
 
 fn verified_message(update: &PriceUpdateV2, market: OracleMarket) -> Result<&PriceFeedMessage> {
     let msg = &update.price_message;

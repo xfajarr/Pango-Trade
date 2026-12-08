@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test:oracle": "node --test tests/oracle.test.mjs"
+    "test:oracle": "node --test tests/oracle.test.mjs",
+    "test:vault": "node --test tests/vault.test.mjs"
   },
   "exports": {
     ".": {

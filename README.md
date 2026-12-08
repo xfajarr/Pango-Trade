@@ -102,6 +102,8 @@ Run the SBF integration tests with `pnpm build:program` followed by `pnpm --filt
 
 The Rust `spread` module provides capped long/short payout and max-reserve math for Perps and Fade. Oracle prices and collateral use 6 decimals, quantity uses 9. Reserve rounds up; settlement payout rounds down. This code does not quote entry terms, lock funds, or settle positions.
 
+Perps Devnet vault instructions: `initialize_vault`, `fund_vault`, `withdraw_vault`. Initialization requires the program upgrade authority and the canonical Devnet USDC mint. The token account is PDA-controlled; withdrawals cannot spend `total_locked`. LiteSVM tests run after `pnpm build:program` via `pnpm --filter @pango/sdk test:vault`. Position creation, payouts and Fade are not connected yet.
+
 ## Data sources
 
 - `/api/prices`: BTC/ETH/SOL snapshots. CoinGecko Analyst (`COINGECKO_PRO_API_KEY`) is preferred when configured; otherwise (or when an Analyst quote is missing/stale) each symbol falls back to a real Hyperliquid L2 best-bid/ask midpoint, and every quote carries its own `source` and `publishTime`. A quote is fresh for 90s; if both upstreams fail the route keeps last-known values (stale, still timestamped) or returns 503. These simulated marks drive paper positions — on-chain settlement design is unchanged.
