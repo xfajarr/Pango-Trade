@@ -26,6 +26,6 @@ export class PangoApi extends DurableObject<Env> {
 
 export default {
   fetch(request: Request, env: Env) {
-    return env.PANGO_API.get(env.PANGO_API.idFromName('main')).fetch(request);
+    return env.PANGO_API.get(env.PANGO_API.idFromName('api-v2')).fetch(request);
   },
 };
