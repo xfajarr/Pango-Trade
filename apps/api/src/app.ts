@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { createAuthRoutes, type AuthConfig } from './auth/routes.js';
 import { createFaucetRoutes, type FaucetConfig } from './faucet/routes.js';
+import { createSimRoutes } from './sim/routes.js';
 import { checkDb } from './db/client.js';
 
 export type { AuthConfig };
@@ -37,6 +38,8 @@ export function createApp(auth?: AuthConfig, faucet?: FaucetConfig) {
     '/api/faucet',
     faucet ? createFaucetRoutes(faucet) : new Hono().all('*', (c) => c.json({ error: 'Faucet unavailable' }, 503)),
   );
+
+  app.route('/api/sim', createSimRoutes());
 
   app.notFound((c) => c.json({ error: 'Not found' }, 404));
   app.onError((error, c) => {
