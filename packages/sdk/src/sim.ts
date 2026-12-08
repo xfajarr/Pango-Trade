@@ -4,7 +4,7 @@ import { pangoProgramId } from './index.js';
 export const SIM_MARKET = 'SolSim' as const;
 export const SIM_DURATION_INDEX = 4;
 export const SIM_DURATION_SECONDS = 120;
-export const SIM_CYCLE_SECONDS = 240;
+export const SIM_CYCLE_SECONDS = 120;
 
 export const simOracleAddress = () =>
   PublicKey.findProgramAddressSync([new TextEncoder().encode('sim_oracle')], pangoProgramId)[0];
@@ -21,44 +21,44 @@ export const SIM_SCENARIOS: SimScenario[] = [
   {
     id: 'wick',
     title: 'Wick, then recovery',
-    blurb: 'An 11% flush that liquidates a 10x perp, then a rally into the 2-minute expiry.',
-    seconds: 240,
-    keys: [[0, 0], [20, 0.005], [45, -0.06], [55, -0.11], [70, -0.05], [100, 0.015], [120, 0.025], [240, 0]],
+    blurb: 'A 12% flush in half a minute liquidates a 10x perp, then price ends 3% up.',
+    seconds: 120,
+    keys: [[0, 0], [10, 0.006], [25, -0.06], [33, -0.12], [45, -0.05], [70, 0.015], [95, 0.035], [120, 0.03]],
   },
   {
     id: 'squeeze',
     title: 'Short squeeze',
-    blurb: 'An 11% spike through short liquidation levels, then a fade below entry.',
-    seconds: 240,
-    keys: [[0, 0], [20, -0.005], [45, 0.06], [55, 0.11], [70, 0.05], [100, -0.015], [120, -0.025], [240, 0]],
+    blurb: 'A 12% spike through short liquidation levels, then price ends 3% down.',
+    seconds: 120,
+    keys: [[0, 0], [10, -0.006], [25, 0.06], [33, 0.12], [45, 0.05], [70, -0.015], [95, -0.035], [120, -0.03]],
   },
   {
     id: 'rally',
     title: 'Rally past the cap',
-    blurb: 'An 18% climb: high-leverage longs hit their cap, profit stops there.',
-    seconds: 240,
-    keys: [[0, 0], [30, 0.03], [70, 0.09], [110, 0.17], [120, 0.18], [240, 0]],
+    blurb: 'An 18% climb: high-leverage longs hit their cap and profit stops there.',
+    seconds: 120,
+    keys: [[0, 0], [20, 0.03], [50, 0.08], [85, 0.15], [110, 0.19], [120, 0.18]],
   },
   {
     id: 'breakdown',
     title: 'Breakdown',
     blurb: 'A 13% slide that stays down: longs below their floor end at $0.',
-    seconds: 240,
-    keys: [[0, 0], [30, -0.03], [70, -0.08], [110, -0.12], [120, -0.13], [240, 0]],
+    seconds: 120,
+    keys: [[0, 0], [20, -0.03], [50, -0.08], [85, -0.12], [110, -0.14], [120, -0.13]],
   },
   {
     id: 'fakeout',
     title: 'Fakeout',
-    blurb: 'A 4% pop that traps longs, then a 6% drop into expiry.',
-    seconds: 240,
-    keys: [[0, 0], [30, 0.03], [50, 0.04], [80, -0.02], [120, -0.06], [240, 0]],
+    blurb: 'A 4.5% pop that traps longs, then a drop to 6.5% below entry.',
+    seconds: 120,
+    keys: [[0, 0], [20, 0.035], [35, 0.045], [60, -0.01], [90, -0.05], [120, -0.065]],
   },
   {
     id: 'chop',
     title: 'Chop',
-    blurb: 'Small moves both ways: the fee and the vault edge decide the result.',
-    seconds: 240,
-    keys: [[0, 0], [20, 0.012], [40, -0.01], [60, 0.015], [80, -0.012], [100, 0.008], [120, 0.002], [240, 0]],
+    blurb: 'Fast 1 to 2% swings both ways: the fee and the vault edge decide the result.',
+    seconds: 120,
+    keys: [[0, 0], [12, 0.015], [24, -0.012], [36, 0.018], [48, -0.015], [60, 0.012], [72, -0.01], [84, 0.014], [96, -0.008], [108, 0.006], [120, 0.003]],
   },
 ];
 
@@ -84,7 +84,7 @@ export function simMoveIn(scenario: SimScenario, elapsed: number, unixSeconds: n
   const [t0, m0] = k[i - 1];
   const [t1, m1] = k[i];
   const f = t1 === t0 ? 1 : Math.min(1, Math.max(0, (e - t0) / (t1 - t0)));
-  return m0 + (m1 - m0) * f + noise(unixSeconds) * 0.0015;
+  return m0 + (m1 - m0) * f + noise(unixSeconds) * 0.006 + noise(unixSeconds * 1.7 + 3) * 0.004;
 }
 
 export function simMove(unixSeconds: number): number {
