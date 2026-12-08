@@ -7,7 +7,8 @@
     "setup": "node --env-file-if-exists=.env src/setup.ts",
     "start": "node --env-file-if-exists=.env src/keeper.ts",
     "smoke": "node --env-file-if-exists=.env src/smoke.ts",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "e2e": "node --env-file-if-exists=.env src/e2e.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
