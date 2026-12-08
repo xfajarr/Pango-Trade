@@ -6,7 +6,7 @@ Pango: perps that settle like predictions. Up to 50x on SOL, BTC and ETH with no
 
 ## Pango: perps that settle like predictions
 
-Leverage on SOL, BTC and ETH that cannot be liquidated before expiry. You pick a side, leverage and a round (15m, 1h, 4h, 1d). Your stake is your maximum loss, profit is capped at about 3x, and only the oracle price at expiry decides the payout. A wick through your floor does nothing.
+Leverage on SOL, BTC and ETH that cannot be liquidated before expiry. You pick long or short, leverage and a round (15m, 1h, 4h, 1d). Your stake is your maximum loss, profit is capped at about 3x, and only the oracle price at expiry decides the payout. A wick through your floor does nothing.
 
 **Live app:** https://pangotrade.xyz
 **Program (devnet):** `7ENCBUJDm1Pc12oK6pFZ3UvjRuDgTxLfFTwFmY6NqWZo`
