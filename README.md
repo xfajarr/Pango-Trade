@@ -108,7 +108,7 @@ For maintainers: `apps/api/src/app.ts` only composes the app (`/health`, `/ready
 pnpm build:sdk
 ```
 
-This runs `anchor build`, copies `target/idl/pango.json` and `target/types/pango.ts` into `packages/sdk/src/generated/`, then type-checks and emits `@pango/sdk` to `packages/sdk/dist/`. It requires a local Rust, Solana CLI and Anchor 0.32.1 toolchain. The scaffold program ID is not a production deployment.
+This runs `anchor build`, copies `target/idl/pango.json` and `target/types/pango.ts` into `packages/sdk/src/generated/`, then type-checks and emits `@pango/sdk` to `packages/sdk/dist/`. It requires a local Rust, Solana CLI and Anchor 0.32.1 toolchain. The program ID is the devnet deployment; it is not a mainnet deployment.
 
 For local deployment from a fresh checkout, run `pnpm build:program` once to generate an ignored local keypair, then `anchor keys sync` and `pnpm build:sdk` to align the program and SDK with that keypair. Do not use the generated local keypair for a shared deployment.
 
@@ -116,7 +116,7 @@ When the frontend or worker is ready to consume the SDK, add `"@pango/sdk": "wor
 
 The read-only `read_price(market)` instruction reads fully verified Pyth Core SOL/USD and BTC/USD prices and returns a `u64` in 6-decimal USD units, rounded down. The program picks the expected feed, not the caller. Both markets enforce a 15-second age limit, 2-second future skew, and a 1% confidence limit. To add a market, append an `OracleMarket` variant in `programs/pango/src/market.rs`, map it to its official feed ID in `programs/pango/src/oracle/config.rs`, and test that mismatched price accounts are rejected.
 
-On devnet, the shard-0 price-update accounts (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` for SOL/USD, `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo` for BTC/USD) are readable through the public RPC with no Hermes key — and are intentionally rejected while stale. Hermes access for historical or push data needs its own credential, but nothing paid is required for this stage. This is not settlement logic and the program is not deployed.
+On devnet, the shard-0 price-update accounts (`7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` for SOL/USD, `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo` for BTC/USD) are readable through the public RPC with no Hermes key — and are rejected when older than 60s. Hermes access for historical or push data needs its own credential, but nothing paid is required for this stage.
 
 Run the SBF integration tests with `pnpm build:program` followed by `pnpm --filter @pango/sdk test:oracle`. LiteSVM loads the compiled binary and pinned public Devnet Pyth account snapshots (recorded at slot 530696549), with the clock set to the snapshot time. The suite runs offline and never deploys or posts an oracle update.
 
@@ -130,7 +130,7 @@ For SOL Perps, `configure_perps` sets a time-limited volatility input and can pa
 
 The owner can `close_position` more than 60 seconds before expiry. It requires a fresh Pyth price and current volatility and pays the on-chain mark minus 1%, rounded down. `min_payout` bounds slippage. Early close and expiry settlement both work while new entries are paused.
 
-`open_fade` lets a third party take over a basis-point share of an active position. The fader deposits the difference between their share of the reserve and of the current mark, each rounded down. After expiry settlement or early close, anyone can call `claim_fade` to pay the fader their share of the reserve minus the actual trader payout. The vault keeps pending claims locked, and the last claim releases rounding dust. Position and Fade accounts remain as receipts; their nonces cannot be reused. These instructions are tested in LiteSVM, not deployed.
+`open_fade` lets a third party take over a basis-point share of an active position. The fader deposits the difference between their share of the reserve and of the current mark, each rounded down. After expiry settlement or early close, anyone can call `claim_fade` to pay the fader their share of the reserve minus the actual trader payout. The vault keeps pending claims locked, and the last claim releases rounding dust. Position and Fade accounts remain as receipts; their nonces cannot be reused. These instructions are tested in LiteSVM and on devnet.
 
 ## Data sources
 
