@@ -64,12 +64,14 @@ async function simLatest() {
 }
 
 const simBase = new Map<number, number>();
+const CHAIN_CLOCK_LAG_SECONDS = 3;
+let simCursor = 0;
 
 async function publishSim() {
-  const latest = await simLatest();
-  if (latest === null) return;
-  const now = Math.floor(Date.now() / 1000);
-  let start = Math.max(latest + 1, now - 300);
+  const onChain = await simLatest();
+  if (onChain === null) return;
+  const now = Math.floor(Date.now() / 1000) - CHAIN_CLOCK_LAG_SECONDS;
+  let start = Math.max(onChain + 1, simCursor + 1, now - 300);
   while (start <= now) {
     const times = Array.from({ length: Math.min(SIM_BATCH, now - start + 1) }, (_, i) => start + i);
     const prices = [];
@@ -81,6 +83,7 @@ async function publishSim() {
     await program.methods.setSimPrices(new anchor.BN(start), prices)
       .accountsPartial({ authority: admin.publicKey, simOracle: SIM_ORACLE }).rpc();
     start += times.length;
+    simCursor = start - 1;
   }
   for (const c of simBase.keys()) if (c < simScenarioAt(now).cycle - 2) simBase.delete(c);
 }

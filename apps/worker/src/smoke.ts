@@ -1,13 +1,14 @@
 import anchor from '@coral-xyz/anchor';
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync, mintTo, TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { ComputeBudgetProgram, Keypair, LAMPORTS_PER_SOL, SystemProgram, Transaction } from '@solana/web3.js';
-import { MINTS, PYTH_FEEDS, marketArg, positionAddress, vaultAddress, vaultTokenAddress, type Market } from '@pango/sdk';
+import { MINTS, PYTH_FEEDS, SIM_DURATION_INDEX, SIM_MARKET, marketArg, positionAddress, simOracleAddress, vaultAddress, vaultTokenAddress, type AnyMarket } from '@pango/sdk';
 import { connection, keypair, log, pango } from './env.ts';
 
 const admin = keypair('PANGO_ADMIN');
 const faucet = keypair('PANGO_FAUCET');
 const trader = Keypair.generate();
-const market = (process.env.MARKET ?? 'SolUsd') as Market;
+const market = (process.env.MARKET ?? 'SolUsd') as AnyMarket;
+const sim = market === SIM_MARKET;
 const mint = MINTS.pangoUsd;
 const ata = getAssociatedTokenAddressSync(mint, trader.publicKey);
 
@@ -21,11 +22,11 @@ const { program } = pango(trader);
 const nonce = BigInt(Date.now());
 const vault = vaultAddress(mint);
 const sig = await program.methods.openPosition({
-  nonce: new anchor.BN(nonce.toString()), market: marketArg(market), side: { long: {} }, leverage: 5, durationIndex: 0,
+  nonce: new anchor.BN(nonce.toString()), market: marketArg(market), side: { long: {} }, leverage: sim ? 20 : 5, durationIndex: sim ? SIM_DURATION_INDEX : 0,
   collateral: new anchor.BN(20_000_000), limitPrice: new anchor.BN('1000000000000000'), minQuantityNanos: new anchor.BN(0),
 }).accountsPartial({
   owner: trader.publicKey, mint, vault, vaultToken: vaultTokenAddress(vault), ownerToken: ata,
-  position: positionAddress(trader.publicKey, nonce), priceUpdate: PYTH_FEEDS[market].account,
+  position: positionAddress(trader.publicKey, nonce), priceUpdate: sim ? simOracleAddress() : PYTH_FEEDS[market].account,
   tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
 }).preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 })]).rpc();
 
