@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "setup": "node src/setup.ts",
-    "start": "node src/keeper.ts"
+    "setup": "node --env-file-if-exists=.env src/setup.ts",
+    "start": "node --env-file-if-exists=.env src/keeper.ts",
+    "smoke": "node --env-file-if-exists=.env src/smoke.ts",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
