@@ -38,10 +38,10 @@ export const VOL_MAX_AGE_SECONDS = 1_800;
 export const MIN_COLLATERAL = 10_000_000n;
 export const MAX_COLLATERAL = 1_000_000_000n;
 
-const seed = (s: string) => Buffer.from(s);
+const seed = (s: string) => new TextEncoder().encode(s);
 const u64 = (n: bigint | number) => {
-  const b = Buffer.alloc(8);
-  b.writeBigUInt64LE(BigInt(n));
+  const b = new Uint8Array(8);
+  new DataView(b.buffer).setBigUint64(0, BigInt(n), true);
   return b;
 };
 
