@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   const asset = sp.get("asset") as Asset | null;
   const granularity = Number(sp.get("g") ?? 900);
   const n = Number(sp.get("n") ?? 120);
-  if (asset !== "SOL" && asset !== "BTC") return NextResponse.json({ error: "asset must be SOL or BTC" }, { status: 400 });
+  if (asset !== "SOL" && asset !== "BTC" && asset !== "ETH") return NextResponse.json({ error: "asset must be SOL, BTC or ETH" }, { status: 400 });
   if (!isCandleGranularity(granularity)) return NextResponse.json({ error: "unsupported granularity" }, { status: 400 });
   if (!Number.isInteger(n) || n < 1) return NextResponse.json({ error: "invalid count" }, { status: 400 });
   const count = Math.min(n, 600);

@@ -10,6 +10,7 @@ import { Skel } from "./Skel";
 const ASSETS: { a: Asset; name: string }[] = [
   { a: "SOL", name: "Solana" },
   { a: "BTC", name: "Bitcoin" },
+  { a: "ETH", name: "Ethereum" },
 ];
 
 export function AssetSwitcher({ value, onChange }: { value: Asset; onChange: (a: Asset) => void }) {

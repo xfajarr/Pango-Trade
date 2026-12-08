@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { realizedVol, type Asset } from "@/lib/pricing";
+import { ASSETS, realizedVol, type Asset } from "@/lib/pricing";
 import { MARKET_PRICE_REFRESH_MS, isFreshMarketPrice } from "@/lib/marketPrices";
 import type { Candle, Coin, PriceSnapshot, PricesResponse } from "@/lib/types";
 
@@ -24,7 +24,7 @@ interface MarketCtx {
   priceAt: (asset: Asset, ms: number) => number | null;
 }
 
-const FALLBACK_VOL: Record<Asset, number> = { SOL: 0.7, BTC: 0.45 };
+const FALLBACK_VOL: Record<Asset, number> = { SOL: 0.7, BTC: 0.45, ETH: 0.6 };
 const empty = (a: Asset): AssetState => ({ price: 0, publishTime: 0, open24: 0, vol: FALLBACK_VOL[a], ready: false });
 
 function withQuote(base: AssetState, quote: PriceSnapshot | undefined, now: number): AssetState {
@@ -40,12 +40,15 @@ export async function loadCandles(asset: Asset, g: number, n: number, signal?: A
 }
 
 export function MarketProvider({ children }: { children: React.ReactNode }) {
-  const [history, setHistory] = useState<Record<Asset, AssetState>>({ SOL: empty("SOL"), BTC: empty("BTC") });
+  const [history, setHistory] = useState<Record<Asset, AssetState>>({ SOL: empty("SOL"), BTC: empty("BTC"), ETH: empty("ETH") });
   const [quotes, setQuotes] = useState<PricesResponse["prices"]>({});
   const [now, setNow] = useState(() => Date.now());
-  const minuteCandles = useRef<Record<Asset, Candle[]>>({ SOL: [], BTC: [] });
+  const minuteCandles = useRef<Record<Asset, Candle[]>>({ SOL: [], BTC: [], ETH: [] });
   const [coins, setCoins] = useState<Coin[]>([]);
-  const assets = useMemo(() => ({ SOL: withQuote(history.SOL, quotes.SOL, now), BTC: withQuote(history.BTC, quotes.BTC, now) }), [history, quotes, now]);
+  const assets = useMemo(
+    () => ({ SOL: withQuote(history.SOL, quotes.SOL, now), BTC: withQuote(history.BTC, quotes.BTC, now), ETH: withQuote(history.ETH, quotes.ETH, now) }),
+    [history, quotes, now],
+  );
 
   // ticker coins + logos, every 60s
   useEffect(() => {
@@ -90,7 +93,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   // realized vol + 24h open from hourly candles, every 10 min
   useEffect(() => {
     const pull = () =>
-      (["SOL", "BTC"] as Asset[]).forEach(async (a) => {
+      ASSETS.forEach(async (a) => {
         try {
           const c = await loadCandles(a, 3600, 168);
           if (c.length < 24) return;
@@ -108,9 +111,9 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
 
   // 1m candles for round reference prices: refresh each minute, retry quickly after a failure
   useEffect(() => {
-    const fetchedAt: Record<Asset, number> = { SOL: 0, BTC: 0 };
+    const fetchedAt: Record<Asset, number> = { SOL: 0, BTC: 0, ETH: 0 };
     const pull = () =>
-      (["SOL", "BTC"] as Asset[]).forEach(async (a) => {
+      ASSETS.forEach(async (a) => {
         if (Date.now() - fetchedAt[a] < 55e3) return;
         try {
           const cs = await loadCandles(a, 60, 300);
