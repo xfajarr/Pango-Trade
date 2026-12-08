@@ -50,20 +50,37 @@ const SOURCE_LABEL = { sim: "Sim oracle", pyth: "Pyth", hyperliquid: "Hyperliqui
 
 const snap = (ms: number, g: number) => (Math.floor(ms / 1000 / g) * g) as UTCTimestamp;
 
-function setBars(candleSeries: ISeriesApi<"Candlestick"> | null, lineSeries: ISeriesApi<"Line"> | null, candles: Candle[]) {
-  candleSeries?.setData(candles.map((c) => ({ ...c, time: c.time as UTCTimestamp })));
-  lineSeries?.setData(candles.map((c) => ({ time: c.time as UTCTimestamp, value: c.close })));
+const MAX_FUTURE_BARS = 600;
+
+function setBars(candleSeries: ISeriesApi<"Candlestick"> | null, lineSeries: ISeriesApi<"Line"> | null, candles: Candle[], g: number, until?: number) {
+  const future: { time: UTCTimestamp }[] = [];
+  const last = candles[candles.length - 1];
+  if (last && until !== undefined) {
+    const end = snap(until, g);
+    for (let t = last.time + g; t <= end && future.length < MAX_FUTURE_BARS; t += g) future.push({ time: t as UTCTimestamp });
+  }
+  candleSeries?.setData([...candles.map((c) => ({ ...c, time: c.time as UTCTimestamp })), ...future]);
+  lineSeries?.setData([...candles.map((c) => ({ time: c.time as UTCTimestamp, value: c.close })), ...future]);
+  return { bars: candles.length, future: future.length };
 }
 
-function frame(c: IChartApi | null, framed: { current: string }, key: string, g: number, fit: boolean, from?: number, to?: number) {
-  if (!c || framed.current === key) return;
+function frame(c: IChartApi | null, framed: { current: string }, key: string, fit: boolean, span: { bars: number; future: number }, focused: boolean) {
+  if (!c || !span.bars || framed.current === key) return;
   framed.current = key;
   const ts = c.timeScale();
-  if (from !== undefined && to !== undefined) {
-    const pad = Math.max(g * 3, (to - from) / 1000 / 8);
-    ts.setVisibleRange({ from: (snap(from, g) - pad) as UTCTimestamp, to: (snap(to, g) + pad) as UTCTimestamp });
+  if (focused) {
+    const to = span.bars + span.future + 1;
+    const visible = Math.min(400, Math.max(40, span.future * 2));
+    ts.setVisibleLogicalRange({ from: to - visible, to });
   } else if (fit) ts.fitContent();
   else ts.scrollToRealTime();
+}
+
+interface Edge {
+  title: string;
+  price: number;
+  color: string;
+  up: boolean;
 }
 
 export function PriceChart({
@@ -101,6 +118,8 @@ export function PriceChart({
   const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const framed = useRef("");
   const [loaded, setLoaded] = useState(0);
+  const [edges, setEdges] = useState<Edge[]>([]);
+  const focused = viewFrom !== undefined && viewTo !== undefined;
   const [candleStatus, setCandleStatus] = useState<"loading" | "ready" | "delayed" | "unavailable">("loading");
 
   useEffect(() => {
@@ -155,16 +174,16 @@ export function PriceChart({
 
   useEffect(() => {
     framed.current = "";
-    setBars(series.current, line.current, []);
+    setBars(series.current, line.current, [], granularity);
   }, [asset, granularity, fromTicks]);
 
   useEffect(() => {
     if (!fromTicks || !ticks?.length) return;
-    setBars(series.current, line.current, toCandles(ticks, granularity));
+    const span = setBars(series.current, line.current, toCandles(ticks, granularity), granularity, viewTo);
     setCandleStatus("ready");
     setLoaded((n) => n + 1);
-    frame(chart.current, framed, frameKey, granularity, fit, viewFrom, viewTo);
-  }, [ticks, fromTicks, granularity, fit, frameKey, viewFrom, viewTo]);
+    frame(chart.current, framed, frameKey, fit, span, focused);
+  }, [ticks, fromTicks, granularity, fit, frameKey, viewTo, focused]);
 
   useEffect(() => {
     if (fromTicks) {
@@ -180,9 +199,9 @@ export function PriceChart({
         const candles = await loadCandles(asset as Exclude<Asset, "SIM">, granularity, 240, controller.signal);
         if (controller.signal.aborted || !series.current) return;
         if (!candles.length) throw new Error("No candles");
-        setBars(series.current, line.current, candles);
+        const span = setBars(series.current, line.current, candles, granularity, viewTo);
         hasData = true;
-        frame(chart.current, framed, frameKey, granularity, fit, viewFrom, viewTo);
+        frame(chart.current, framed, frameKey, fit, span, focused);
         setLoaded((n) => n + 1);
         setCandleStatus("ready");
       } catch {
@@ -196,7 +215,7 @@ export function PriceChart({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [asset, granularity, fit, fromTicks, frameKey, viewFrom, viewTo]);
+  }, [asset, granularity, fit, fromTicks, frameKey, viewTo, focused]);
 
   useEffect(() => {
     const s = series.current;
@@ -205,7 +224,7 @@ export function PriceChart({
     lines.current = levels.map((lv) =>
       s.createPriceLine({ price: lv.price, color: lv.color, lineWidth: 1, lineStyle: lv.solid ? LineStyle.Solid : LineStyle.Dashed, axisLabelVisible: true, title: lv.title }),
     );
-    const keep = [...levels.filter((lv) => lv.fit).map((lv) => lv.price), ...segments.map((sg) => sg.price)];
+    const keep = levels.filter((lv) => lv.fit).map((lv) => lv.price);
     const provider = keep.length
       ? (orig: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
           const r = orig();
@@ -215,7 +234,7 @@ export function PriceChart({
       : undefined;
     s.applyOptions({ autoscaleInfoProvider: provider });
     line.current?.applyOptions({ autoscaleInfoProvider: provider });
-  }, [levels, segments]);
+  }, [levels]);
 
   useEffect(() => {
     const c = chart.current;
@@ -228,19 +247,44 @@ export function PriceChart({
       const to = Math.max(snap(sg.to, granularity), from + granularity) as UTCTimestamp;
       const sr = c.addSeries(LineSeries, {
         color: sg.color, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: sg.title,
-        crosshairMarkerVisible: false, pointMarkersVisible: false,
+        crosshairMarkerVisible: false, pointMarkersVisible: false, autoscaleInfoProvider: () => null,
         priceFormat: { type: "price", precision: asset === "BTC" ? 0 : 2, minMove: asset === "BTC" ? 1 : 0.01 },
       });
       sr.setData([{ time: from, value: sg.price }, { time: to, value: sg.price }]);
       return sr;
     });
-    const first = segSeries.current[0];
-    const end = segments[0];
+    const first = segSeries.current[segSeries.current.length - 1];
+    const end = segments[segments.length - 1];
     if (first && end) {
       const to = Math.max(snap(end.to, granularity), snap(end.from, granularity) + granularity) as UTCTimestamp;
       segMarkers.current = createSeriesMarkers(first, [{ time: to, position: "aboveBar", shape: "arrowDown", color: "#e8eaed", text: "Expiry" }]);
     }
   }, [segments, granularity, asset]);
+
+  useEffect(() => {
+    if (!segments.length) {
+      setEdges([]);
+      return;
+    }
+    const measure = () => {
+      const s = series.current;
+      const box = el.current;
+      const c = chart.current;
+      if (!s || !box || !c) return;
+      const plot = box.clientHeight - c.timeScale().height();
+      const next: Edge[] = [];
+      for (const sg of segments) {
+        const y = s.priceToCoordinate(sg.price);
+        if (y === null) continue;
+        if (y < 0) next.push({ title: sg.title, price: sg.price, color: sg.color, up: true });
+        else if (y > plot) next.push({ title: sg.title, price: sg.price, color: sg.color, up: false });
+      }
+      setEdges((prev) => (prev.length === next.length && prev.every((e, i) => e.title === next[i].title && e.up === next[i].up && e.price === next[i].price) ? prev : next));
+    };
+    measure();
+    const id = setInterval(measure, 1000);
+    return () => clearInterval(id);
+  }, [segments]);
 
   useEffect(() => {
     const first = loaded ? (series.current?.data()[0]?.time as number | undefined) : undefined;
@@ -255,6 +299,18 @@ export function PriceChart({
   return (
     <>
       <div ref={el} style={{ position: "absolute", inset: 0 }} />
+      {(["up", "down"] as const).map((dir) => {
+        const list = edges.filter((e) => e.up === (dir === "up"));
+        return list.length ? (
+          <div key={dir} className={`chart-edges chart-edges-${dir}`}>
+            {list.map((e) => (
+              <span key={e.title} style={{ color: e.color }}>
+                {e.title} {e.price.toFixed(asset === "BTC" ? 0 : 2)} {dir === "up" ? "↑" : "↓"}
+              </span>
+            ))}
+          </div>
+        ) : null;
+      })}
       {candleStatus === "loading" || candleStatus === "unavailable" ? (
         <p className="candle-status" role="status">{candleStatus === "loading" ? (fromTicks ? "Waiting for live prices..." : "Loading candles...") : "Candle history unavailable. Retrying..."}</p>
       ) : (

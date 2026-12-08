@@ -720,3 +720,8 @@ body:has(.landing) main { padding-bottom: 0; }
 .sim-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; border-bottom: 1px solid var(--line, #1b1c20); }
 .sim-controls .seg button { white-space: nowrap; }
 .sim-controls small { font-size: 13px; }
+
+.chart-edges { position: absolute; right: 72px; display: flex; gap: 10px; font-size: 12px; pointer-events: none; z-index: 2; }
+.chart-edges span { background: rgba(10, 10, 12, 0.85); padding: 2px 6px; border-radius: 4px; }
+.chart-edges-up { top: 6px; }
+.chart-edges-down { bottom: 34px; }

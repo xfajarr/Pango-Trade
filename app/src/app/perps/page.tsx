@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { PriceChart, type ChartLevel, type ChartMode, type ChartSegment } from "@/components/PriceChart";
 import { LiveChart } from "@/components/LiveChart";
-import { autoTimeframe } from "@/lib/ticks";
+import { autoTimeframe, toCandles } from "@/lib/ticks";
 import { DotGlow } from "@/components/DotGlow";
 import { Payoff } from "@/components/Payoff";
 import { PositionsTable } from "@/components/PositionsTable";
@@ -46,6 +46,7 @@ const TFS = [
 const compact = (n: number) => "$" + new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(n);
 
 const QUICK = [25, 100, 250, 500];
+const MIN_AUTO_BARS = 30;
 
 function settleAt(now: number, days: number) {
   const d = new Date(now + days * 864e5);
@@ -135,7 +136,9 @@ export default function PerpsPage() {
   const viewTo = mine ? mine.expiry : show ? anchor + durMs : undefined;
   const secondsLeft = mine ? Math.max(1, (mine.expiry - now) / 1000) : days * 86400;
   const focusKey = `${asset}:${mine?.id ?? ""}`;
-  const autoTf = autoTimeframe(secondsLeft, sim);
+  const wantedTf = autoTimeframe(secondsLeft, sim);
+  const tickBars = useMemo(() => (wantedTf < 60 ? toCandles(ticks, wantedTf).length : Infinity), [ticks, wantedTf]);
+  const autoTf = wantedTf < 60 && tickBars < MIN_AUTO_BARS ? 60 : wantedTf;
   const timeframe = tfPick && tfPick.key === focusKey && tfs.some((t) => t.g === tfPick.g) ? tfPick.g : tfs.some((t) => t.g === autoTf) ? autoTf : tfs[0].g;
   const setTimeframe = (g: number) => setTfPick({ key: focusKey, g });
   const chartMode: ChartMode = modePick ?? (timeframe === 1 ? "line" : "candle");
