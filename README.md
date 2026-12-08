@@ -4,15 +4,37 @@ Leverage on SOL and BTC that cannot be liquidated. Each position is a fully coll
 
 Built for the Solana Foundation Perps & Prediction Markets hackathon (submissions close Dec 8, 2026, 4pm ET).
 
-This repository is a pnpm workspace rooted at this directory. The current product remains a paper-trading demo; the Anchor program and SDK are scaffolded but no program is deployed.
+This repository is a pnpm workspace rooted at this directory. The program is live on Solana devnet and the app trades against it by default (`?demo=1` keeps the old paper mode).
+
+## Devnet deployment
+
+| | Address |
+| --- | --- |
+| Program `pango` | `7ENCBUJDm1Pc12oK6pFZ3UvjRuDgTxLfFTwFmY6NqWZo` |
+| pangoUSD mint (faucet dollar, 6 dp) | `FAwCjbkUKabtZeoEKo1LvUso7sU9ceehz4bd6TAhbvTE` |
+| pangoUSD vault | `CBWQk7Gz8umWRtaRxXQZxDCYtjbip1bpdJjW3ryXdQLx` |
+| Circle devnet USDC vault | `3hibjiye9g7fVFvoXvmsm2LuDVZK5VJGrFghJrBwo3LS` |
+| Sim oracle (SolSim market) | `4C7KMcTExB9813Bx2tZZinZnRTNxF2pcNWjebwJopRtc` |
+| Pyth sponsored feeds (SOL, BTC, ETH) | `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`, `4cSM2e6rvbGQUFiJbqytoVMi5GgghSMr8LwVrT9VPSPo`, `42amVS4KgzR9rA28tkVYqVXjq9Qa8dcZQMbH5EYFX6XC` |
+
+Markets: SOL, BTC and ETH on live Pyth prices (15m, 1h, 4h, 1d), plus **SolSim**, a demo market whose price the keeper publishes on-chain from scripted scenarios (wick then recovery, rally past the cap, breakdown, chop) around the live SOL price. SolSim positions are real on-chain positions in the same vault, last 2 minutes, and settle on the price recorded for their expiry second, so the whole flow is visible in minutes.
+
+Verified on devnet: open, early close, Fade, Fade claim, and keeper settlement for SOL, BTC, ETH and SolSim (`pnpm --filter @pango/worker e2e` reruns open, Fade, close and claim).
+
+Devnet trade-offs, stated plainly:
+
+- Live markets accept Pyth prices up to 60s old, because devnet sponsored feeds publish about every 20s. Mainnet should go back to 15s and post fresh Hermes updates.
+- Volatility is set by the keeper from 7-day realized Hyperliquid candles (floor 30%), refreshed every 10 minutes; the program rejects volatility older than 30 minutes.
+- Settlement of live markets needs a Hermes API key (historical updates); SolSim prices are published by the keeper and are not market data.
+- The program is built for SBPFv3 (`cargo build-sbf --manifest-path programs/pango/Cargo.toml --tools-version v1.58 --arch v3`), which devnet now requires; LiteSVM tests run the default build of the same source.
 
 ## Layout
 
 ```text
 app/            Next.js 15 frontend (Perps, Bets, Leaderboard, Portfolio)
 apps/api/       Hono API; currently exposes /health only
-apps/worker/    Reserved for future indexing, settlement and hedge jobs
-programs/pango/ Minimal Anchor 0.32.1 program scaffold
+apps/worker/    Devnet setup, keeper (volatility, settlement, Fade claims, sim prices), smoke and e2e scripts
+programs/pango/ Anchor 0.32.1 program: vault, positions, Fade, Pyth and sim oracles
 packages/sdk/   @pango/sdk built from the generated Anchor IDL and types
 docs/           Product/spec documentation and screenshots
 ```
@@ -117,7 +139,17 @@ The owner can `close_position` more than 60 seconds before expiry. It requires a
 - `/api/coins`: 24h stats and token logos from the CoinGecko demo tier (cached 60s), independent of the price feed.
 - `/api/events`, `/api/leaderboard`, `/api/activity`: every open, close, settle and bet from connected wallets is appended to `app/.data/events.jsonl`; the leaderboard, live trades and open interest are computed from it. No seeded or example rows. This file store is the stand-in for the Helius indexer that will read the Anchor program.
 
+## Run the keeper and faucet
+
+```bash
+cp apps/worker/.env.example apps/worker/.env   # fill key paths and PYTH_API_KEY
+pnpm --filter @pango/worker start              # volatility, settlement, Fade claims, sim prices
+FAUCET_PATH=/path/to/pango-faucet.json pnpm dev:api   # POST /api/faucet: 1,000 pangoUSD + 0.02 SOL, once a day
+```
+
+The keeper must stay running: without it volatility goes stale after 30 minutes (new positions are refused) and expired positions wait for settlement. Settlement is permissionless, so anyone holding the expiry price update can settle.
+
 ## What is still paper
 
-- Positions, bets and USDC balances are devnet paper trading (localStorage per wallet) using the exact pricing in `app/src/lib/pricing.ts`, until the Anchor program is deployed.
+- `?demo=1` paper mode and the `/demo` replay page; leaderboard and activity in on-chain mode come from program accounts.
 - Bets rounds (15m, 1h, daily close) are priced from the live price; the pm-AMM pool lands with the program.
